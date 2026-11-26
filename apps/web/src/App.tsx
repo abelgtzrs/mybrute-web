@@ -1,4 +1,4 @@
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, hasSomethingToDo } from "./api";
 import { useApi } from "./useApi";
 import { AdminBrute, AdminBrutes } from "./admin/Brutes";
@@ -6,7 +6,7 @@ import { AdminLayout, RequireAdmin } from "./admin/Layout";
 import { AdminOverview } from "./admin/Overview";
 import { AdminFights, AdminLog, AdminSettings } from "./admin/Pages";
 import { AdminPlayer, AdminPlayers } from "./admin/Players";
-import { RequireAuth, useAuth } from "./auth";
+import { RequireAuth, STATIC_SITE, useAuth } from "./auth";
 import { LoginPage, RegisterPage } from "./classic/AuthPages";
 import { CellPage } from "./classic/Cell";
 import { CreateBrutePage } from "./classic/CreateBrute";
@@ -17,6 +17,7 @@ import { LevelUpPage } from "./classic/LevelUp";
 import { MyBrutesPage } from "./classic/MyBrutes";
 import { OpponentsPage } from "./classic/Opponents";
 import { GuidePage } from "./guide/GuidePage";
+import { BenchPage } from "./lab/BenchPage";
 import { LabEntry, MobileLabPage } from "./lab/mobile/MobileLabPage";
 import { TournamentsPage } from "./tournaments/TournamentsPage";
 import { LanguagePicker } from "./ui/language";
@@ -30,7 +31,41 @@ function TodoBadge() {
   return <span className="nav-badge" aria-label={`${count} ${count === 1 ? "brute has" : "brutes have"} something to do`}>{count}</span>;
 }
 
+/** The server-free build: the Lab, Tournaments and Guide, open to everyone, saving in the browser. */
+function StaticApp() {
+  return (
+    <div className="app">
+      <header className="masthead">
+        <Link to="/lab" className="wordmark">MyBrute<span>++</span></Link>
+        <nav aria-label="Main">
+          <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>
+          <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>
+          <NavLink to="/guide">Guide</NavLink>
+          <LanguagePicker />
+        </nav>
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={<Navigate to="/lab" replace />} />
+          <Route path="/lab" element={<LabEntry />} />
+          <Route path="/lab/bench" element={<BenchPage />} />
+          <Route path="/lab/mobile" element={<MobileLabPage />} />
+          <Route path="/tournaments" element={<TournamentsPage />} />
+          <Route path="/guide" element={<GuidePage />} />
+          <Route path="/guide/:page" element={<GuidePage />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
 export function App() {
+  if (STATIC_SITE) return <StaticApp />;
+  return <ServerApp />;
+}
+
+function ServerApp() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   return (
@@ -58,6 +93,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/lab" element={<RequireAdmin><LabEntry /></RequireAdmin>} />
+          <Route path="/lab/bench" element={<RequireAdmin><BenchPage /></RequireAdmin>} />
           <Route path="/lab/mobile" element={<RequireAdmin><MobileLabPage /></RequireAdmin>} />
           <Route path="/tournaments" element={<RequireAdmin><TournamentsPage /></RequireAdmin>} />
           <Route path="/guide" element={<GuidePage />} />

@@ -1,0 +1,32 @@
+/* The Bench page (BenchPage.tsx): collections on the left, saves on the right; same frame as Tournaments. */
+.benchp { max-width: 1440px; margin: 0 auto; padding: 8px 0 24px; color: var(--on-leather); }
+.benchp-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 0 0 16px; }
+.benchp-header h1 { margin: 0; color: var(--paper); font: 38px/1.05 var(--font-display); }
+.benchp-header p { margin: 6px 0 0; }
+.benchp-layout { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.benchp-side, .benchp-main { padding: 16px; color: var(--ink); }
+.benchp-side { position: sticky; top: 0; max-height: calc(100dvh - 132px); overflow: auto; display: grid; gap: 10px; }
+.benchp h2 { margin: 0; font: 22px/1.1 var(--font-display); }
+.benchp-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.benchp-pick { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--paper-edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.benchp-pick span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.benchp-pick[aria-current] { outline: 2px solid var(--gold); }
+.benchp-tools { flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+.benchp-tools h2 { margin-right: auto; }
+.benchp-section h3 { margin: 12px 0 6px; font-size: 1em; border-bottom: 1px solid var(--paper-edge); }
+.benchp-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.benchp-card { display: grid; gap: 6px; align-content: start; padding: 10px; border: 1px solid var(--paper-edge); border-radius: 8px; background: var(--paper); }
+.benchp-card-head { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; align-items: center; }
+.benchp-portrait { width: 72px; height: 72px; }
+.benchp-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.benchp-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.benchp-chips .chip button { margin-left: 4px; padding: 0 2px; }
+.benchp-card .row { flex-wrap: wrap; }
+
+@media (max-width: 760px) {
+  .benchp-header { align-items: flex-start; }
+  .benchp-header h1 { font-size: 32px; }
+  .benchp-layout { grid-template-columns: 1fr; }
+  .benchp-side { position: static; max-height: none; }
+  .benchp-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { bitsToHex, describe, destiny, displayLevel, type BonusKind, type SpecBrute } from "@mybrute/engine";
 import { Portrait } from "../swf/Portrait";
 import { useNames } from "../ui/language";
@@ -64,6 +65,13 @@ export function Bench(props: Props) {
   );
 }
 
+/** saves of the same brute id side by side; groups keep the order of their first save */
+export function groupById(list: SavedBrute[]): SavedBrute[] {
+  const groups = new Map<number, SavedBrute[]>();
+  for (const s of list) groups.set(s.brute.id, [...(groups.get(s.brute.id) ?? []), s]);
+  return [...groups.values()].flat();
+}
+
 /**
  * The bench itself: sort, edit, add to a team, export, delete, import. The desktop drawer passes onDone
  * (close the drawer after picking something, and show a Close button); the mobile Bench tab doesn't.
@@ -83,16 +91,17 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
     navigator.clipboard.writeText(text).then(() => onNotify(`${what} copied.`), () => onNotify("Couldn't reach the clipboard."));
   const copyCode = (b: SpecBrute) => copy(exportBrute(b), "Brute code");
   const [sort, setSort] = useState<"date" | "level" | "id" | "name">("date");
-  const sorted = [...items].sort((a, b) =>
+  const sorted = groupById([...items].sort((a, b) =>
     sort === "date" ? b.savedAt.localeCompare(a.savedAt) // newest first
     : sort === "level" ? b.brute.levelUps - a.brute.levelUps // highest first
     : sort === "id" ? a.brute.id - b.brute.id
-    : a.brute.name.localeCompare(b.brute.name));
+    : a.brute.name.localeCompare(b.brute.name)));
   const copyAll = () => copy(exportBrutes(sorted.map((s) => s.brute)), `${items.length} brute codes`);
   return (
     <section className="bench dialog-body">
       <div className="row bench-head">
         <h2 id="bench-title">Bench</h2>
+        <Link to="/lab/bench" className="btn small ghost" title="View, sort and file saves into collections">Bench page</Link>
         {items.length > 1 && (
           <button type="button" className="btn small ghost" title="Copy every saved brute's code, one per line" onClick={copyAll}>Export all</button>
         )}
@@ -118,7 +127,7 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
             const inFight = takenIds.includes(s.brute.id);
             return (
               <li key={s.key} className={"bench-item" + (editing === s.key ? " editing" : "")}>
-                <Portrait gfx={s.brute.gfx} name={s.brute.name} className="bench-portrait" />
+                <Portrait gfx={s.brute.gfx} name={s.brute.name} className="bench-portrait" still />
                 <div className="bench-text">
                   <strong title={s.label}><span>{s.brute.name}</span> <span className="muted">Lv {displayLevel(s.brute.levelUps)}</span></strong>
                   <BenchStats brute={s.brute} />
@@ -150,7 +159,7 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
   );
 }
 
-function BenchStats({ brute }: { brute: SpecBrute }) {
+export function BenchStats({ brute }: { brute: SpecBrute }) {
   const { name } = useNames();
   let fin;
   let fate;

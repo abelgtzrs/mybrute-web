@@ -14,10 +14,14 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/** `vite build --mode static`: the Lab, Tournaments and Guide only, with no server. Nobody is signed in, so the Lab keeps everything in the browser. */
+export const STATIC_SITE = import.meta.env.MODE === "static";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const refresh = useCallback(async () => {
+    if (STATIC_SITE) return setReady(true);
     try { setUser((await api.me()).user); } catch { setUser(null); } finally { setReady(true); }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);

@@ -1,0 +1,2 @@
+# static hosts (Netlify, Cloudflare Pages): every page is the one-page app; real files are served first
+/* /index.html 200

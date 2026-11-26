@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { buildParams, MAX_LAB_LEVEL, type FightSpec, type SpecBrute } from "@mybrute/engine";
 import { useLabStore, type SavedBrute } from "../lab/storage";
-import { SwfPlayer } from "../swf/SwfPlayer";
+import { FightSwf } from "../swf/FightSwf";
 import { registerEnd, swfUrl } from "../swf/ruffle";
 import { useLanguage } from "../ui/language";
 import { Bracket, Headshot, bracketRounds } from "./Bracket";
@@ -355,7 +355,7 @@ export function TournamentsPage() {
                       </div>
                     ))}
                   </div>
-                  <SwfPlayer key={watching!.nonce} swf="client.swf" params={watching!.params} label="Tournament fight playback" allowScript className="fight-swf" />
+                  <FightSwf key={watching!.nonce} params={watching!.params} label="Tournament fight playback" />
                   {pending ? <div className="fight-status"><span>Fight in progress. The result stays hidden until it ends.</span><button className="btn small" onClick={() => void reveal()}>Skip to result</button></div>
                     : <div className="fight-result" key={`result-${watching!.nonce}`}><strong>{entrantLabel(watching!.result.winnerId ?? "")} wins!</strong></div>}
                 </> : <p className="hint fight-idle">Pick a fight to watch. Results are recorded in the bracket and standings only after it ends.</p>}

@@ -57,6 +57,13 @@ export function randomGfx(rand: (n: number) => number = (n) => Math.floor(Math.r
   return p.join(";");
 }
 
+/** The editors' "Randomize look": rerolls every listed field from body type on (not Body/Armor), skipping the indexes in `locked`. */
+export function randomizeGfx(gfx: string, locked: ReadonlySet<number> = new Set(), rand: (n: number) => number = (n) => Math.floor(Math.random() * n)): string {
+  const p = gfxParts(gfx);
+  for (const [i, , opts] of GFX_FIELD_OPTIONS) if (i >= 2 && !locked.has(i)) p[i] = rand(opts.length);
+  return gfxString(p);
+}
+
 export function isValidGfx(gfx: unknown): gfx is string {
   if (typeof gfx !== "string") return false;
   const parts = gfx.split(";");

@@ -10,6 +10,12 @@ const label = (v: unknown) => {
   if (typeof v !== "string" || !v.trim()) throw badRequest("Give it a name.");
   return v.trim().slice(0, 80);
 };
+/** bench collection names: trimmed, no blanks or repeats */
+const collections = (v: unknown) => {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 30 || v.some((c) => typeof c !== "string")) throw badRequest("Those aren't collection names.");
+  return [...new Set((v as string[]).map((c) => c.trim().slice(0, 60)).filter(Boolean))];
+};
 const idParam = (id: string) => { if (!/^\d{1,18}$/.test(id)) throw notFound(); return id; };
 
 async function checkRoom(db: Db, table: "lab_payloads" | "lab_brutes", userId: string) {
@@ -35,7 +41,7 @@ export async function deletePayload(db: Db, userId: string, id: string) {
 }
 
 export async function listLabBrutes(db: Db, userId: string) {
-  const r = await db.query("select id::text as key, label, brute, created_at as \"savedAt\" from lab_brutes where user_id = $1 order by created_at desc", [userId]);
+  const r = await db.query("select id::text as key, label, brute, collections, created_at as \"savedAt\" from lab_brutes where user_id = $1 order by created_at desc", [userId]);
   return { items: r.rows };
 }
 export async function saveLabBrute(db: Db, userId: string, body: unknown) {
@@ -48,9 +54,15 @@ export async function saveLabBrute(db: Db, userId: string, body: unknown) {
   if (!ok) throw badRequest("That isn't a valid Lab brute.");
   await checkRoom(db, "lab_brutes", userId);
   const clean = { name: br.name, id: br.id, team: br.team, levelUps: br.levelUps, gfx: br.gfx, choices: br.choices, ...(br.avoid ? { avoid: br.avoid } : {}) };
-  const r = await db.query("insert into lab_brutes (user_id, label, brute) values ($1, $2, $3) returning id::text as key, label, brute, created_at as \"savedAt\"",
-    [userId, label(b.label), clean]);
+  const r = await db.query("insert into lab_brutes (user_id, label, brute, collections) values ($1, $2, $3, $4) returning id::text as key, label, brute, collections, created_at as \"savedAt\"",
+    [userId, label(b.label), clean, collections(b.collections)]);
   return { item: r.rows[0] };
+}
+export async function setLabBruteCollections(db: Db, userId: string, id: string, body: unknown) {
+  const list = collections(((body ?? {}) as Record<string, unknown>).collections);
+  const r = await db.query("update lab_brutes set collections = $3 where id = $1 and user_id = $2", [idParam(id), userId, list]);
+  if (!r.rowCount) throw notFound();
+  return { ok: true };
 }
 export async function deleteLabBrute(db: Db, userId: string, id: string) {
   await db.query("delete from lab_brutes where id = $1 and user_id = $2", [idParam(id), userId]);

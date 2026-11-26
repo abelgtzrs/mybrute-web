@@ -208,6 +208,20 @@ describe("lab saves", () => {
     expect((await p.call("GET", "/api/lab/brutes")).body.items).toHaveLength(1);
     expect((await h.db.query("select level_ups from brutes")).rows[0].level_ups).toBe(0);
   });
+
+  it("files bench saves in any number of collections", async () => {
+    const { p } = await setup();
+    const bob = await Player.register(h.app, "bob");
+    await h.db.query("update users set role = 'admin' where username in ('alice', 'bob')");
+    const brute = { name: "Hero", id: 18327968, team: 0, levelUps: 0, gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0", choices: [] };
+    expect((await p.call("POST", "/api/lab/brutes", { label: "Plain", brute })).body.item.collections).toEqual([]);
+    const saved = (await p.call("POST", "/api/lab/brutes", { label: "A", brute, collections: [" Tanks ", "Tanks", "", "Axes"] })).body.item;
+    expect(saved.collections).toEqual(["Tanks", "Axes"]);
+    expect((await p.call("PUT", `/api/lab/brutes/${saved.key}/collections`, { collections: ["Axes"] })).status).toBe(200);
+    expect((await p.call("GET", "/api/lab/brutes")).body.items.find((i: { key: string }) => i.key === saved.key).collections).toEqual(["Axes"]);
+    expect((await bob.call("PUT", `/api/lab/brutes/${saved.key}/collections`, { collections: ["Mine"] })).status).toBe(404);
+    expect((await p.call("PUT", `/api/lab/brutes/${saved.key}/collections`, { collections: "Axes" })).status).toBe(400);
+  });
 });
 
 describe("importing a Lab brute", () => {

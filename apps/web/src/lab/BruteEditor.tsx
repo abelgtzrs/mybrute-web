@@ -87,7 +87,6 @@ export function BruteEditor({
 }: Props) {
   const card = useRef<HTMLElement>(null);
   const [target, setTarget] = useState<SaveTarget>(saveTargets[0][0]);
-  const [showBits, setShowBits] = useState(false);
   const [showLook, setShowLook] = useState(false);
   const [stanceError, setStanceError] = useState("");
   const [copied, setCopied] = useState("");
@@ -205,126 +204,94 @@ export function BruteEditor({
                 >
                   Appearance
                 </button>
-                <button
-                  type="button"
-                  className="btn small ghost"
-                  aria-expanded={showBits}
-                  aria-controls="editor-extra"
-                  onClick={() => setShowBits(!showBits)}
-                >
-                  Bits
-                </button>
+                <BitsTip brute={brute} update={update} />
               </div>
               {stanceError && (
                 <p className="field-error" role="alert">
                   {stanceError}
                 </p>
               )}
+              {/* one compact block: team + brute actions, then where to keep it, then the inventory's own options */}
+              <div className="editor-actions">
+                <div className="action-row">
+                  {teamCount !== undefined && (
+                    <fieldset className="team-switch">
+                      <legend className="sr-only">Team</legend>
+                      <span className="action-tag" aria-hidden="true">Team</span>
+                      {([0, 1] as const).map((t) => (
+                        <label key={t} className={`seg team-${t}`} title={`Team ${t}`}>
+                          <input
+                            type="radio"
+                            name="editor-team"
+                            checked={brute.team === t}
+                            disabled={brute.team !== t && teamCount < 2}
+                            onChange={() => update({ team: t })}
+                          />
+                          {t}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  <span className="action-end">
+                    <button type="button" className="btn small ghost" disabled={!original} onClick={onReset}>
+                      Reset
+                    </button>
+                    {onRemove && (
+                      <button
+                        type="button"
+                        className="btn small danger"
+                        disabled={teamCount !== undefined && teamCount < 2}
+                        title={teamCount !== undefined && teamCount < 2 ? "Each team needs at least one brute." : undefined}
+                        onClick={onRemove}
+                      >
+                        Remove
+                      </button>
+                    )}
+                    {onClose && (
+                      <button type="button" className="btn small ghost" onClick={onClose}>
+                        Close
+                      </button>
+                    )}
+                  </span>
+                </div>
+                <div className="action-row">
+                  {/* select and Save read as one control: pick a list, save to it */}
+                  <span className="joined">
+                    <label>
+                      <span className="sr-only">Save to</span>
+                      <select value={target} onChange={(e) => setTarget(e.target.value as SaveTarget)}>
+                        {saveTargets.map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className="btn small" onClick={() => onSaveTo(target, brute)}>
+                      Save
+                    </button>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn small ghost"
+                    title="Copy this brute as a text code you can import on the Bench"
+                    onClick={() =>
+                      navigator.clipboard.writeText(exportBrute(brute)).then(
+                        () => setCopied("Copied"),
+                        () => setCopied("Clipboard unavailable"),
+                      ).then(() => setTimeout(() => setCopied(""), 1500))
+                    }
+                  >
+                    {copied || "Export code"}
+                  </button>
+                  <span className="sr-only" role="status">{copied}</span>
+                </div>
+                <InventoryControls {...inventory} />
+              </div>
             </div>
           </div>
           {/* outside the toolbar row above, whose compact control styles would otherwise reach into the dialog */}
           <AppearanceDialog brute={brute} update={update} open={showLook} onClose={() => setShowLook(false)} />
-          {showBits && (
-            <div id="editor-extra" className="editor-extra">
-              <Bits brute={brute} update={update} />
-            </div>
-          )}
-          <div className="editor-line">
-            {teamCount !== undefined && (
-              <fieldset className="team-switch">
-                <legend className="sr-only">Team</legend>
-                {([0, 1] as const).map((t) => (
-                  <label
-                    key={t}
-                    className={`seg team-${t}`}
-                    title={`Team ${t}`}
-                  >
-                    <input
-                      type="radio"
-                      name="editor-team"
-                      checked={brute.team === t}
-                      disabled={brute.team !== t && teamCount < 2}
-                      onChange={() => update({ team: t })}
-                    />
-                    {t}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            <button
-              type="button"
-              className="btn small ghost"
-              disabled={!original}
-              onClick={onReset}
-            >
-              Reset
-            </button>
-            {onRemove && (
-              <button
-                type="button"
-                className="btn small danger"
-                disabled={teamCount !== undefined && teamCount < 2}
-                title={
-                  teamCount !== undefined && teamCount < 2
-                    ? "Each team needs at least one brute."
-                    : undefined
-                }
-                onClick={onRemove}
-              >
-                Remove
-              </button>
-            )}
-            {onClose && (
-              <button
-                type="button"
-                className="btn small ghost"
-                onClick={onClose}
-              >
-                Close
-              </button>
-            )}
-          </div>
-          <div className="editor-line save-row">
-            <label>
-              <span className="sr-only">Save to</span>
-              <select
-                value={target}
-                onChange={(e) => setTarget(e.target.value as SaveTarget)}
-              >
-                {saveTargets.map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => onSaveTo(target, brute)}
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              className="btn small ghost"
-              title="Copy this brute as a text code you can import on the Bench"
-              onClick={() =>
-                navigator.clipboard.writeText(exportBrute(brute)).then(
-                  () => setCopied("Copied"),
-                  () => setCopied("Clipboard unavailable"),
-                )
-              }
-            >
-              Export code
-            </button>
-            {copied && (
-              <span className="muted" role="status">
-                {copied}
-              </span>
-            )}
-          </div>
-          <InventoryControls {...inventory} />
           {desc && <BruteSummary desc={desc} id={brute.id} />}
         </div>
         <InventoryPanel brute={brute} settings={inventory} />
@@ -448,15 +415,15 @@ export function BruteSummary({ desc, id }: { desc: Description; id: number }) {
           <dd>{f.life}</dd>
         </div>
         <div>
-          <dt>Strength</dt>
+          <dt><abbr title="Strength">STR</abbr></dt>
           <dd>{f.force}</dd>
         </div>
         <div>
-          <dt>Agility</dt>
+          <dt><abbr title="Agility">AGI</abbr></dt>
           <dd>{f.agility}</dd>
         </div>
         <div>
-          <dt>Speed</dt>
+          <dt><abbr title="Speed">SPD</abbr></dt>
           <dd>{f.speed}</dd>
         </div>
       </dl>
@@ -956,6 +923,41 @@ function AppearanceDialog({
         </section>
       )}
     </dialog>
+  );
+}
+
+/** The Bits button: hovering or focusing it shows the bits panel under it, and it stays while the pointer or focus is inside. */
+function BitsTip({ brute, update }: { brute: SpecBrute; update: (p: Partial<SpecBrute>) => void }) {
+  const wrap = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  // fixed, not absolute: the editor column scrolls and would clip it. No gap below the button, so moving onto the panel keeps it open
+  const show = () => {
+    const r = wrap.current!.getBoundingClientRect();
+    setPos({ top: r.bottom, left: Math.max(8, Math.min(r.left, window.innerWidth - 440)) });
+  };
+  const hide = () => {
+    if (wrap.current && !wrap.current.matches(":hover, :focus-within")) setPos(null);
+  };
+  return (
+    <span
+      ref={wrap}
+      className="bits-pop"
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={() => setTimeout(hide)} // after focus has moved, so :focus-within is current
+      onKeyDown={(e) => e.key === "Escape" && setPos(null)}
+    >
+      <button type="button" className="btn small ghost" aria-expanded={!!pos} aria-controls={id}>
+        Bits
+      </button>
+      {pos && (
+        <div id={id} className="editor-extra bits-tip" style={pos}>
+          <Bits brute={brute} update={update} />
+        </div>
+      )}
+    </span>
   );
 }
 

@@ -57,6 +57,7 @@ export async function buildApp({ db, webDist = null, logger = false }: AppOption
   app.delete<P>("/api/lab/payloads/:id", async (req) => lab.deletePayload(db, requireAdmin(req).id, req.params.id));
   app.get("/api/lab/brutes", async (req) => lab.listLabBrutes(db, requireAdmin(req).id));
   app.post("/api/lab/brutes", async (req, reply) => { reply.code(201); return lab.saveLabBrute(db, requireAdmin(req).id, req.body); });
+  app.put<P>("/api/lab/brutes/:id/collections", async (req) => lab.setLabBruteCollections(db, requireAdmin(req).id, req.params.id, req.body));
   app.delete<P>("/api/lab/brutes/:id", async (req) => lab.deleteLabBrute(db, requireAdmin(req).id, req.params.id));
   app.get("/api/tournaments", async (req) => tournaments.listTournaments(db, requireAdmin(req).id));
   app.post("/api/tournaments", { bodyLimit: 512 * 1024 }, async (req, reply) => { reply.code(201); return tournaments.saveTournament(db, requireAdmin(req).id, req.body); });

@@ -1042,6 +1042,18 @@ label.wide {
   border-block: 1px solid var(--paper-edge);
   font-size: var(--t-meta);
 }
+.bits-tip {
+  position: fixed;
+  z-index: 30;
+  width: min(420px, calc(100vw - 16px));
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
 .editor-extra .gfx-grid {
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 4px 6px;
@@ -1190,42 +1202,125 @@ label.wide {
   flex: 1;
   min-width: 0;
 }
+.editor-line .id-field .input-with-btn {
+  gap: 4px;
+  align-items: center;
+}
+/* the id gets the room; Random and Find ID are small text-size buttons beside it */
 .editor-line .id-field input {
-  min-width: 0;
+  flex: 1;
+  min-width: 8em;
+}
+.editor-line .id-field .btn.small {
+  flex: none;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: var(--t-meta);
 }
 .editor-line label {
   gap: 1px;
   font-size: var(--t-meta);
 }
-.editor-line input,
-.editor-line select {
+.editor-fields .editor-line input,
+.editor-fields .editor-line select {
   min-height: 32px !important;
   padding: 3px 7px !important;
 }
-.editor-line .team-switch {
-  margin-right: auto;
+/* team, actions, save/export and inventory options: one tight block of 28px controls under a hairline */
+.editor-actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--paper-edge);
+  font-size: var(--t-meta);
 }
-.editor-line .seg {
-  min-width: 36px;
-  min-height: 32px;
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
-.save-row label {
+.editor-actions :is(.btn.small, select) {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: var(--t-meta);
+}
+.editor-actions select {
+  width: 100%;
+  padding-right: 4px;
+}
+.editor-actions .team-switch {
+  align-items: center;
+}
+.action-tag {
+  margin-right: 6px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.editor-actions .seg {
+  min-width: 28px;
+  min-height: 28px;
+  font-size: var(--t-meta);
+}
+.action-end {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.joined {
+  display: flex;
   flex: 1;
   min-width: 0;
 }
-.save-row select {
-  width: 100%;
+.joined label {
+  flex: 1;
+  min-width: 0;
+}
+.joined select {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+.joined .btn {
+  margin-left: -1px;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 .editor-info .inventory-controls {
-  margin-top: 8px;
   flex-wrap: nowrap;
+  gap: 12px;
 }
+@media (max-width: 699px) {
+  .editor-actions :is(.btn.small, select, .seg),
+  .editor-line .id-field .btn.small {
+    min-height: 36px;
+  }
+}
+.editor-info .inventory-controls select {
+  min-height: 28px;
+}
+/* stats: one line of label + value pairs instead of four boxes */
 .editor-info .summary {
   margin-top: 10px;
   gap: 8px;
 }
+.editor-info .stat-row div {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 6px;
+}
+.editor-info .stat-row dd {
+  font-size: 18px;
+}
+.stat-row abbr {
+  text-decoration: none;
+}
+.editor-info .kit {
+  gap: 4px;
+}
 .editor-info .kit div {
-  grid-template-columns: 62px 1fr;
+  grid-template-columns: 56px 1fr;
+  gap: 6px;
 }
 .name-input {
   font: 22px/1.1 var(--font-display) !important;
@@ -1606,6 +1701,27 @@ button.chip {
   background: color-mix(in srgb, var(--kind) 22%, var(--paper-hi));
 }
 
+.gfx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.gfx-lock {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.35;
+}
+.gfx-lock:hover,
+.gfx-lock.on {
+  opacity: 1;
+}
 .gfx-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -1660,6 +1776,10 @@ button.chip {
 .fight-swf {
   width: 100%;
   height: 100%;
+  /* rank arena image (FightSwf): "contain" + center matches Ruffle's letterboxed 500x300 stage */
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 .stage-empty {
   height: 100%;
@@ -2184,7 +2304,7 @@ button.chip {
 /* condensed: a small portrait beside name + level, stats and one line of actions */
 .bench-item {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-columns: 45px minmax(0, 1fr);
   gap: 3px 8px;
   align-items: center;
   padding: 4px 6px;
@@ -2192,8 +2312,8 @@ button.chip {
   background: var(--paper-lo);
 }
 .bench-portrait {
-  width: 30px;
-  height: 42px;
+  width: 45px;
+  height: 63px;
   aspect-ratio: auto;
   grid-row: span 2;
 }
@@ -2296,6 +2416,13 @@ button.chip {
 .swf-host {
   width: 100%;
   height: 100%;
+}
+/* a cached still of perso.swf (Portrait's `still`), fitted like the live player's letterbox */
+.portrait-still {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .swf-error {
   position: absolute;

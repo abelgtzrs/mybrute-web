@@ -23,6 +23,7 @@ import type { Playback } from "./ArenaPanel";
 import type { SaveTarget } from "./BruteEditor";
 import { initLab, labReducer, patchBrute, type LabAction } from "./state";
 import { useLabStore, type SavedBrute } from "./storage";
+import { useBench } from "./useBench";
 import { useLanguage } from "../ui/language";
 
 /** Params meant to leave the app (copy/save) use the same conventions as the original lab folder. */
@@ -74,17 +75,13 @@ export function useLab({ onShowEditor, onShowArena }: LabOptions = {}) {
   const location = useLocation();
   const { lang } = useLanguage();
   // new fights start in the site language; loaded payloads keep their own
-  const [state, dispatch] = useReducer(labReducer, (location.state as { brute?: SpecBrute } | null)?.brute, (copy) => {
-    const s = initLab(copy);
+  // the Bench page's "Fight" passes a label too, since its brute isn't a Classic copy
+  const [state, dispatch] = useReducer(labReducer, location.state as { brute?: SpecBrute; label?: string } | null, (from) => {
+    const s = initLab(from?.brute, from?.label);
     return { ...s, spec: { ...s.spec, lang } };
   });
   const { spec, selected } = state;
   const store = useLabStore();
-  const [bench, setBench] = useState<SavedBrute[]>([]);
-  const reloadBench = useCallback(() => store.listBrutes().then(setBench, () => setBench([])), [store]);
-  useEffect(() => {
-    void reloadBench();
-  }, [reloadBench]);
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -124,6 +121,16 @@ export function useLab({ onShowEditor, onShowArena }: LabOptions = {}) {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
+  const { bench, reloadBench, importToBench, deleteFromBench } = useBench(store, notify);
+
+  // the Bench page's "Open in Lab" passes a save's key: open it in the editor once the bench has loaded
+  const openKey = useRef((location.state as { benchKey?: string } | null)?.benchKey);
+  useEffect(() => {
+    const item = openKey.current && bench.find((b) => b.key === openKey.current);
+    if (!item) return;
+    openKey.current = undefined;
+    editBench(item);
+  }, [bench]); // eslint-disable-line react-hooks/exhaustive-deps -- runs once, when the save shows up
 
   // client.swf opens this URL when the fight animation ends (registered in an effect so StrictMode's remount re-registers it)
   const [endUrl, setEndUrl] = useState("javascript:()");
@@ -226,24 +233,6 @@ export function useLab({ onShowEditor, onShowArena }: LabOptions = {}) {
     dispatch({ type: "addBrute", brute: { ...structuredClone(b), team } });
   };
 
-  // bench saves arrive one at a time, last first: the bench lists newest first, so it ends up in the pasted order
-  const importToBench = async (brutes: SpecBrute[]) => {
-    let saved = 0;
-    try {
-      for (const b of [...brutes].reverse()) {
-        await store.saveBrute(b.name, b);
-        saved++;
-      }
-      notify(brutes.length === 1 ? `Imported ${brutes[0].name} to the bench.` : `Imported ${saved} brutes to the bench.`);
-    } catch (e) {
-      notify(`Imported ${saved} of ${brutes.length}: ${(e as Error).message}`);
-    }
-    void reloadBench();
-  };
-  const deleteFromBench = (key: string) => {
-    store.deleteBrute(key).then(reloadBench, (e: Error) => notify(e.message));
-  };
-
   const editSupport = (team: 0 | 1) => {
     const st = supportOf(spec, team);
     if (!st) return;
@@ -272,7 +261,7 @@ export function useLab({ onShowEditor, onShowArena }: LabOptions = {}) {
       // the stores only add and delete, so overwriting is a new save under the same name, then dropping the old one
       const old = draft.item;
       store
-        .saveBrute(old.label, b)
+        .saveBrute(old.label, b, old.collections)
         .then((item) => store.deleteBrute(old.key).then(() => item))
         .then(
           (item) => {

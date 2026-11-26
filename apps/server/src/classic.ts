@@ -5,13 +5,12 @@
 import { randomInt } from "node:crypto";
 import {
   bitsToHex, describe, displayLevel, extractStats, hexToChoices, isValidGfx, isValidSeedId, pendingOptions,
-  randomGfx, runFight, type Choice, type Description, type FighterStats, type FightSpec, type LevelOption,
+  randomGfx, rankArena, runFight, type Choice, type Description, type FighterStats, type FightSpec, type LevelOption,
 } from "@mybrute/engine";
 import { isUniqueViolation, withTx, type Db, type Tx } from "./db";
 import { badRequest, conflict, notFound } from "./errors";
 import { bruteNameProblem, capsuleMaxTarget, classicDay, capFor, fightsUsedToday, isWaiting, rankInfo, requiredXp, xpFor, type FightResult } from "./rules";
 
-const ARENA = 2; // the arena every historical payload uses
 const OPPONENTS_PER_VISIT = 8;
 const HISTORY_PAGE = 20;
 
@@ -264,7 +263,7 @@ export async function startFight(db: Db, userId: string, bruteId: string, body: 
 
     const spec: FightSpec = {
       seed: randomInt(0, 2 ** 30), // chosen only now, after the opponent is picked, so outcomes can't be scouted
-      arena: ARENA, lang: "en", p0: null, p1: null,
+      arena: rankArena(b.rank), lang: "en", p0: null, p1: null,
       brutes: [
         { name: b.name, id: b.seed_id, team: 0, levelUps: b.level_ups, gfx: b.gfx, choices: choicesOf(b) },
         { name: offer.name, id: offer.seed_id, team: 1, levelUps: offer.level_ups, gfx: offer.gfx, choices: hexToChoices(offer.bits, offer.level_ups) },

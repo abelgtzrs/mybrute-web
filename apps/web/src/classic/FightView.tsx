@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { buildParams, type FighterStats } from "@mybrute/engine";
 import { admin as adminApi, api } from "../api";
 import { swfUrl } from "../swf/ruffle";
-import { SwfPlayer } from "../swf/SwfPlayer";
+import { FightSwf } from "../swf/FightSwf";
 import { useSwfEnd } from "../swf/useSwfEnd";
 import { FightPips, XpBar } from "../ui/BruteKit";
 import { useApi } from "../useApi";
@@ -42,7 +42,7 @@ export function FightPage({ admin = false }: { admin?: boolean }) {
       <div className="fight-layout">
         <div className="fight-stage-wrap">
           <div className="fight-stage">
-            <SwfPlayer key={take} swf="client.swf" params={params} label="Fight playback" allowScript className="fight-swf" />
+            <FightSwf key={take} params={params} label="Fight playback" />
           </div>
         </div>
         <aside className="panel fight-side" aria-live="polite">

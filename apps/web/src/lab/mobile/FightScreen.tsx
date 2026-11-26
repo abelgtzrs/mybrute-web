@@ -1,6 +1,6 @@
 // Mobile Lab: the fight in the original client, with the action log, statistics and achievements as tabs under it.
 import { useEffect, useState } from "react";
-import { SwfPlayer } from "../../swf/SwfPlayer";
+import { FightSwf } from "../../swf/FightSwf";
 import { Achievements, ActionLog } from "../ArenaPanel";
 import { StatsPanel } from "../StatsPanel";
 import type { Lab } from "../useLab";
@@ -36,7 +36,7 @@ export function FightScreen({ lab }: { lab: Lab }) {
             </button>
           )}
           {playback ? (
-            <SwfPlayer key={playback.nonce} swf="client.swf" params={playback.params} label="Fight playback" allowScript className="fight-swf" />
+            <FightSwf key={playback.nonce} params={playback.params} label="Fight playback" />
           ) : (
             <div className="stage-empty">
               <p>Press Play to watch this fight in the original Flash client.</p>

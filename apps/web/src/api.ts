@@ -113,8 +113,10 @@ export const api = {
   labPayloads: () => request<{ items: { key: string; label: string; params: string; savedAt: string }[] }>("GET", "/api/lab/payloads"),
   saveLabPayload: (label: string, params: string) => request<{ item: { key: string; label: string; params: string; savedAt: string } }>("POST", "/api/lab/payloads", { label, params }),
   deleteLabPayload: (key: string) => request<{ ok: true }>("DELETE", `/api/lab/payloads/${key}`),
-  labBrutes: () => request<{ items: { key: string; label: string; brute: SpecBrute; savedAt: string }[] }>("GET", "/api/lab/brutes"),
-  saveLabBrute: (label: string, brute: SpecBrute) => request<{ item: { key: string; label: string; brute: SpecBrute; savedAt: string } }>("POST", "/api/lab/brutes", { label, brute }),
+  labBrutes: () => request<{ items: { key: string; label: string; brute: SpecBrute; collections: string[]; savedAt: string }[] }>("GET", "/api/lab/brutes"),
+  saveLabBrute: (label: string, brute: SpecBrute, collections: string[]) =>
+    request<{ item: { key: string; label: string; brute: SpecBrute; collections: string[]; savedAt: string } }>("POST", "/api/lab/brutes", { label, brute, collections }),
+  setLabBruteCollections: (key: string, collections: string[]) => request<{ ok: true }>("PUT", `/api/lab/brutes/${key}/collections`, { collections }),
   deleteLabBrute: (key: string) => request<{ ok: true }>("DELETE", `/api/lab/brutes/${key}`),
   tournaments: () => request<{ items: { key: string; label: string; tournament: Tournament; savedAt: string }[] }>("GET", "/api/tournaments"),
   saveTournament: (label: string, tournament: Tournament, key?: string) =>
