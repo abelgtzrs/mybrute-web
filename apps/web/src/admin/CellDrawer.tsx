@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { admin, type Cell } from "../api";
 import { ChangeAppearance } from "../classic/Cell";
+import { RankUpAnimation } from "../classic/RankUpAnimation";
 import { useApi } from "../useApi";
 import { BruteActions } from "./Brutes";
 import { AdminAction, useFlash } from "./kit";
@@ -32,6 +33,9 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
   const bruteId = cell.brute.id;
   const name = cell.brute.name;
   const { data, error, reload } = useApi(() => admin.brute(bruteId), [bruteId]);
+  const [preview, setPreview] = useState(false);
+  // the top rank has no next arena: preview the last rank change instead
+  const fromRank = Math.min(cell.brute.rank.rank, 10);
   const [flash, setFlash] = useFlash();
   const nav = useNavigate();
   const done = (msg: string) => { setFlash(msg); void reload(); onChanged(); };
@@ -56,6 +60,10 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
             onConfirm={async () => { await admin.resetTournament(bruteId); return `${name} can enter today's tournament again.`; }} onDone={done} />
         </div>
         <div className="admin-action">
+          <span><strong>Rank up animation</strong><span className="muted small">Plays it here; the rank doesn't change.</span></span>
+          <button type="button" className="btn ghost" onClick={() => setPreview(true)}>Preview</button>
+        </div>
+        <div className="admin-action">
           <span><strong>Lab</strong><span className="muted small">Same id, level-ups and look.</span></span>
           <Link to="/lab" state={{ brute: labBrute }} className="btn ghost">Try a copy</Link>
         </div>
@@ -63,6 +71,7 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
       {data && <>
         <BruteActions data={data} done={done} onDeleted={() => nav("/brutes", { replace: true })} />
       </>}
+      {preview && <RankUpAnimation gfx={cell.brute.gfx} fromRank={fromRank} onDone={() => setPreview(false)} />}
     </aside>
   );
 }

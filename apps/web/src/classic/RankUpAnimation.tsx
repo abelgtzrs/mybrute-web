@@ -2,47 +2,39 @@ import { useEffect, useRef, useState } from "react";
 import { registerEnd, swfUrl } from "../swf/ruffle";
 import { SwfPlayer } from "../swf/SwfPlayer";
 
-type Phase = "out" | "black" | "in";
-const BLACK_MS = 800;
-const PASS_TIMEOUT_MS = 8000; // if the SWF never signals its end (Ruffle missing, file error), move on anyway
+type Scene = "old" | "black" | "new";
+// if the SWF never finishes (Ruffle missing, file error), move on anyway; the whole sequence takes about 3 s
+const TIMEOUT_MS = 10000;
 
 /**
- * A new rank: the brute runs out of the old rank's arena, 0.8 s of black, then runs into the new rank's arena.
- * The brute and its run cycle are rankup.swf (original art); the arenas and the timing are drawn here.
- * Escape or a click skips to the end. onDone runs exactly once.
+ * A new rank: the brute stands in the old rank's arena, runs off, 0.8 s of black, then jumps into the new rank's arena.
+ * rankup.swf plays the whole sequence in one load (original art and fight timing) and cues the page to cut to black
+ * and to show the new arena, so nothing reloads in between. Escape or a click skips. onDone runs exactly once.
  */
 export function RankUpAnimation({ gfx, fromRank, onDone }: { gfx: string; fromRank: number; onDone: () => void }) {
-  const [phase, setPhase] = useState<Phase>("out");
+  const [scene, setScene] = useState<Scene>("old");
   const finished = useRef(false);
   const finish = useRef(() => {});
   finish.current = () => { if (!finished.current) { finished.current = true; onDone(); } };
 
-  // each phase moves to the next on the SWF's end signal, on the black timer, or on the safety timeout
-  const [endUrl, setEndUrl] = useState<string | null>(null);
+  // registered in an effect so React StrictMode's remount registers them again
+  const [params, setParams] = useState<string | null>(null);
   useEffect(() => {
-    const next = () => (phase === "out" ? setPhase("black") : finish.current());
-    if (phase === "black") {
-      const t = setTimeout(() => setPhase("in"), BLACK_MS);
-      return () => clearTimeout(t);
-    }
-    const end = registerEnd(next);
-    setEndUrl(end.url);
-    const t = setTimeout(next, PASS_TIMEOUT_MS);
-    return () => { clearTimeout(t); end.dispose(); setEndUrl(null); };
-  }, [phase]);
-
-  useEffect(() => {
+    const black = registerEnd(() => setScene("black"));
+    const arena = registerEnd(() => setScene("new"));
+    const end = registerEnd(() => finish.current());
+    setParams(new URLSearchParams({ gfx, mini: swfUrl("mini_perso.swf"), black: black.url, arena: arena.url, end: end.url }).toString());
+    const t = setTimeout(() => finish.current(), TIMEOUT_MS);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && finish.current();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey); black.dispose(); arena.dispose(); end.dispose(); setParams(null); };
+  }, [gfx]);
 
-  const rank = phase === "out" ? fromRank : fromRank + 1;
-  const params = endUrl && new URLSearchParams({ gfx, mini: swfUrl("mini_perso.swf"), pass: phase, end: endUrl }).toString();
+  const arena = scene === "black" ? undefined : { backgroundImage: `url(/arenas/rank-${scene === "old" ? fromRank : fromRank + 1}.png)` };
   return (
     <div className="rankup-overlay" role="dialog" aria-label="Rank up" onClick={() => finish.current()}>
-      <div className="rankup-stage" style={phase === "black" ? undefined : { backgroundImage: `url(/arenas/rank-${rank}.png)` }}>
-        {phase !== "black" && params && <SwfPlayer key={phase} swf="rankup.swf" params={params} label="Your brute runs to its new arena" allowScript transparent className="rankup-swf" />}
+      <div className="rankup-stage" style={arena}>
+        {params && <SwfPlayer swf="rankup.swf" params={params} label="Your brute runs to its new arena" allowScript transparent className="rankup-swf" />}
       </div>
       <p className="rankup-hint">Click or press Escape to skip</p>
     </div>

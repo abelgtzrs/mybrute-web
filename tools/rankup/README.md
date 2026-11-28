@@ -15,11 +15,16 @@ sh tools/rankup/build.sh
 
 ## Flashvars
 
+One load plays the whole sequence: stand idle at the left side (0.5 s), run across and off to the right at fight speed (20 px per
+frame, `st/Leave.hx`), stay hidden 0.8 s, jump in like a fight start (`st/ComeIn.hx`), land in the middle, hold 0.5 s.
+
 - `gfx`: the brute's 16-part look.
 - `mini`: absolute URL of `mini_perso.swf`.
-- `pass`: `out` (runs right from near the left edge until it has left the stage) or `in` (jumps in from off-stage
-  left like a fight start, `st/ComeIn.hx`: 10 frames along a falling arc, "land" in the middle, then half a second).
-- `end`: a URL opened once when the pass is over (the page passes a `javascript:` callback, as fights do).
+- `black`: URL opened when the brute has left (the page cuts to black).
+- `arena`: URL opened when the jump starts (the page shows the new arena).
+- `end`: URL opened when it's over.
+
+The page passes `javascript:` callbacks for the three cues, as fights do for their end.
 
 The brute carries no weapon, no shield and no pets. Loading and drawing follow Motion Twin's fight client
 (`LaBrute/fla/client/src/Fighter.hx`): load `mini_perso.swf`, pick the body frame (`gfx[0] % 2 + 1`), and on every
