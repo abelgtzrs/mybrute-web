@@ -37,9 +37,14 @@ export interface Attributes { strength: number; agility: number; speed: number; 
 export interface Kit { weapons: string[]; supers: string[]; followers: string[]; perms: string[]; talents: string[] }
 export type FightResult = "win" | "loss" | "draw";
 /** Where a brute stands in the ranked ladder. cap is null for admin brutes (no limit). */
-export interface RankInfo { rank: number; name: string; titles: number; titlesNeeded: number | null; cap: number | null; bracketSize: number }
+export interface RankInfo {
+  rank: number; name: string; titles: number; titlesNeeded: number | null; cap: number | null; bracketSize: number;
+  division: number; // 0 = I
+  next: { name: string; division: number }; // where a rank up leads
+}
 export interface BruteSummary {
   adminBrute: boolean; rank: RankInfo; banked: boolean; // banked: at the level cap, so new XP is only stored
+  rankUpPending: boolean; // won the rank's last title: waits for the player to accept the rank up
   id: string; name: string; seedId: number; gfx: string; level: number; levelUps: number;
   xp: number; xpRequired: number; pendingLevelUp: boolean; fightsLeft: number; dailyFights: number;
   record: { fights: number; wins: number; losses: number; draws: number }; createdAt: string; attributes?: Attributes;
@@ -49,17 +54,17 @@ export interface BruteSummary {
 
 /** A brute still has something to do today: fights left, a level-up, today's tournament, or rounds to watch. */
 export const hasSomethingToDo = (b: BruteSummary) =>
-  b.pendingLevelUp || b.fightsLeft > 0 || b.enteredToday === false || (b.roundsToOpen ?? 0) > 0;
+  b.pendingLevelUp || b.rankUpPending || b.fightsLeft > 0 || b.enteredToday === false || (b.roundsToOpen ?? 0) > 0;
 export interface FightListItem {
   id: string; createdAt: string; result: FightResult; xpAwarded: number; level: number;
   opponent: { name: string; level: number; gfx: string }; damageDealt: number; damageReceived: number;
 }
-export interface LevelUpRecord { index: number; level: number; choice: 0 | 1; chosen: LevelOption; other: LevelOption; at: string }
+export interface LevelUpRecord { index: number; level: number; choice: 0 | 1; chosen: LevelOption; other: LevelOption; at: string | null }
 export interface Cell {
-  brute: BruteSummary; canChangeAppearance: boolean; bits: string; attributes: Attributes; kit: Kit; check: boolean;
+  brute: BruteSummary; canChangeAppearance: boolean; canRename: boolean; canDelete: boolean; bits: string; attributes: Attributes; kit: Kit; check: boolean;
   pendingOptions: [LevelOption, LevelOption] | null; lifetime: Record<string, number>;
   recentFights: FightListItem[]; levelUps: LevelUpRecord[];
-  todayTournamentId: string | null; // set once the brute has entered today's tournament
+  todayTournamentId: string | null; rankUpTournamentId: string | null; // set once the brute has entered today's tournament
   capsule: { maxTarget: number } | null; // set only while the time capsule is usable
 }
 export interface Opponent { offerId: string; name: string; seedId: number; level: number; levelUps: number; choices: number[]; gfx: string; attributes: Attributes; kit: Kit }
@@ -93,6 +98,8 @@ export const api = {
   createBrute: (b: { name: string; seedId: number; gfx: string; levelUps?: number; choices?: number[] }) => request<{ brute: BruteSummary }>("POST", "/api/brutes", b),
   cell: (id: string) => request<Cell>("GET", `/api/brutes/${id}`),
   changeAppearance: (id: string, gfx: string) => request<{ ok: true; gfx: string }>("PUT", `/api/brutes/${id}/appearance`, { gfx }),
+  acceptRankUp: (id: string) => request<{ ok: true; rank: { name: string; division: number } }>("POST", `/api/brutes/${id}/rank-up`),
+  renameBrute: (id: string, name: string) => request<{ ok: true; name: string }>("PUT", `/api/brutes/${id}/name`, { name }),
   deleteBrute: (id: string) => request<{ ok: true }>("DELETE", `/api/brutes/${id}`),
   opponents: (id: string) => request<{ opponents: Opponent[] }>("POST", `/api/brutes/${id}/opponents`),
   fight: (id: string, offerId: string) => request<{ fightId: string; repeated: boolean }>("POST", `/api/brutes/${id}/fights`, { offerId }),
@@ -173,6 +180,7 @@ export const admin = {
   setXp: (id: string, xp: number) => request<Ok & { pendingLevelUp: boolean }>("POST", `/api/admin/brutes/${id}/xp`, { xp }),
   resetFights: (id: string) => request<Ok>("POST", `/api/admin/brutes/${id}/reset-fights`),
   rename: (id: string, name: string) => request<Ok>("POST", `/api/admin/brutes/${id}/rename`, { name }),
+  resetTournament: (id: string) => request<Ok>("POST", `/api/admin/brutes/${id}/reset-tournament`),
   transfer: (id: string, username: string) => request<Ok>("POST", `/api/admin/brutes/${id}/transfer`, { username }),
   undoLevelUp: (id: string) => request<Ok>("POST", `/api/admin/brutes/${id}/undo-level-up`),
   deleteBrute: (id: string) => request<Ok>("DELETE", `/api/admin/brutes/${id}`),

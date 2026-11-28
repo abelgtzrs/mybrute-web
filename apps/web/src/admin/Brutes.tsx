@@ -124,7 +124,7 @@ export function AdminBrute() {
   );
 }
 
-function BruteActions({ data, done, onDeleted }: { data: Cell & { owner: { id: string; username: string } }; done: (m: string) => void; onDeleted: () => void }) {
+export function BruteActions({ data, done, onDeleted }: { data: Cell & { owner: { id: string; username: string } }; done: (m: string) => void; onDeleted: () => void }) {
   const { option } = useNames();
   const b = data.brute;
   const [xp, setXp] = useState("");

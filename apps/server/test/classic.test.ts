@@ -236,6 +236,10 @@ describe("importing a Lab brute", () => {
     const row = await bruteRow(r.body.brute.id);
     expect(row.level_ups).toBe(3);
     expect(hexToChoices(row.bits, 3)).toEqual([1, 0, 1]);
+    // no level_ups rows were written, yet the cell rebuilds all three picks from the choices
+    const cell = (await p.call("GET", `/api/brutes/${r.body.brute.id}`)).body;
+    expect(cell.levelUps.map((l: { level: number; choice: number; at: unknown }) => [l.level, l.choice, l.at])).toEqual([[2, 1, null], [3, 0, null], [4, 1, null]]);
+    expect(cell.levelUps[1].chosen).toEqual(pendingOptions(brute.seedId, 1, [1])[0]);
     expect((await p.call("POST", "/api/brutes", { ...brute, name: "Too high", levelUps: 4 })).status).toBe(400);
     expect((await p.call("POST", "/api/brutes", { ...brute, name: "Short", choices: [1] })).status).toBe(400);
   });
@@ -244,7 +248,8 @@ describe("importing a Lab brute", () => {
 void pendingOptions; void hexToChoices;
 
 describe("appearance", () => {
-  const newLook = "1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16";
+  // a level-1 brute has no armor, so the armor slot (second field) is saved as 0 whatever is sent
+  const newLook = "1;0;3;4;5;6;7;8;9;10;11;12;13;14;15;16";
   it("lets a player change the appearance once, then refuses", async () => {
     const { p, b } = await setup();
     const first = await p.call("PUT", `/api/brutes/${b.id}/appearance`, { gfx: newLook });

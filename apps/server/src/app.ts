@@ -37,7 +37,8 @@ export async function buildApp({ db, webDist = null, logger = false }: AppOption
   app.post("/api/brutes", async (req, reply) => { reply.code(201); return classic.createBrute(db, requireUser(req).id, req.body, requireUser(req).role); });
   app.get<P>("/api/brutes/:id", async (req) => classic.getCell(db, requireUser(req).id, req.params.id, requireUser(req).role));
   app.put<P>("/api/brutes/:id/appearance", async (req) => classic.changeAppearance(db, requireUser(req).id, req.params.id, req.body, requireUser(req).role));
-  app.delete<P>("/api/brutes/:id", async (req) => classic.deleteBrute(db, requireUser(req).id, req.params.id));
+  app.put<P>("/api/brutes/:id/name", async (req) => classic.renameBrute(db, requireUser(req).id, req.params.id, req.body, requireUser(req).role));
+  app.delete<P>("/api/brutes/:id", async (req) => classic.deleteBrute(db, requireUser(req).id, req.params.id, requireUser(req).role));
   app.post<P>("/api/brutes/:id/opponents", async (req) => classic.newOpponents(db, requireUser(req).id, req.params.id));
   app.post<P>("/api/brutes/:id/fights", async (req) => classic.startFight(db, requireUser(req).id, req.params.id, req.body));
   app.get<P & { Querystring: { page?: string; result?: string } }>("/api/brutes/:id/fights", async (req) =>
@@ -45,6 +46,7 @@ export async function buildApp({ db, webDist = null, logger = false }: AppOption
   app.post<P>("/api/brutes/:id/level-up", async (req) => classic.levelUp(db, requireUser(req).id, req.params.id, req.body));
   type T = { Params: { id: string; tid: string } };
   app.post<P>("/api/brutes/:id/tournament", async (req) => ranked.enterTournament(db, requireUser(req).id, req.params.id));
+  app.post<P>("/api/brutes/:id/rank-up", async (req) => ranked.acceptRankUp(db, requireUser(req).id, req.params.id));
   app.get<P & { Querystring: { page?: string } }>("/api/brutes/:id/tournaments", async (req) =>
     ranked.listBruteTournaments(db, requireUser(req).id, req.params.id, Number(req.query.page) || 1));
   app.get<T>("/api/brutes/:id/tournaments/:tid", async (req) => ranked.getBruteTournament(db, requireUser(req).id, req.params.id, req.params.tid));

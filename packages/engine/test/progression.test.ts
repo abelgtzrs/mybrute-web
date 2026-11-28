@@ -71,3 +71,19 @@ group("progression adapters", () => {
     expect(destiny(nearestIdWithStance(5000, null)!).stance).toBeNull();
   });
 });
+
+group("withArmorGfx", () => {
+  it("sets the armor slot to 1 exactly when the brute has the ARMOR skill", async () => {
+    const { withArmorGfx, describe: describeBrute, gfxParts } = await import("../src");
+    let armored = 0, plain = 0;
+    for (let id = 1; id <= 60 && (!armored || !plain); id++) {
+      const choices = Array.from({ length: 80 }, (_, i) => (id * 7 + i * 3) % 2);
+      const has = describeBrute(id, 80, choices).fin.perms.includes("ARMOR");
+      const slot = gfxParts(withArmorGfx(has ? "0;0;1;1;1;1;1;1;0;0;0;1;1;1;1;1" : "0;1;1;1;1;1;1;1;0;0;0;1;1;1;1;1", id, 80, choices))[1];
+      expect(slot).toBe(has ? 1 : 0);
+      if (has) armored++; else plain++;
+    }
+    expect(armored).toBeGreaterThan(0);
+    expect(plain).toBeGreaterThan(0);
+  });
+});

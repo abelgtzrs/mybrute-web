@@ -1,6 +1,6 @@
 // Pure single-elimination bracket: no database, so it is easy to test. The caller supplies the randomness.
 import {
-  bitsToHex, extractStats, hexToChoices, randomGfx, rankArena, runFight,
+  bitsToHex, extractStats, hexToChoices, randomGfx, rankArena, runFight, withArmorGfx,
   type Choice, type FighterStats, type FightSpec,
 } from "@mybrute/engine";
 import { RANKS } from "./rules";
@@ -37,7 +37,7 @@ function makeNpcs(snapshot: Snapshot, rank: number, count: number, rand: (n: num
     used.add(seedId);
     const levelUps = npcMin + rand(npcMax - npcMin + 1) - 1; // display level = levelUps + 1
     const choices = Array.from({ length: levelUps }, () => rand(2) as Choice);
-    return { seedId, name: String(seedId), gfx: randomGfx(rand), levelUps, bits: bitsToHex(choices, levelUps) };
+    return { seedId, name: String(seedId), gfx: withArmorGfx(randomGfx(rand), seedId, levelUps, choices), levelUps, bits: bitsToHex(choices, levelUps) };
   });
 }
 

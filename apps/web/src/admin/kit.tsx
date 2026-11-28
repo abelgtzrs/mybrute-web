@@ -145,6 +145,7 @@ export function LogText({ e }: { e: LogEntry }) {
     case "user.delete": return <>deleted the account {t} ({String(d.brutes)} brutes)</>;
     case "brute.set_xp": return <>set the XP of {t} from {String(d.from)} to {String(d.to)}</>;
     case "brute.reset_fights": return <>gave {t} back today's fights</>;
+    case "brute.reset_tournament": return <>cleared today's tournament of {t}</>;
     case "brute.rename": return <>renamed {String(d.from)} to {t}</>;
     case "brute.transfer": return <>moved {t} from {String(d.from)} to {String(d.to)}</>;
     case "brute.undo_level_up": return <>undid the level {String(d.level)} reward of {t}{d.undone ? <> ({String(d.undone)})</> : null}</>;

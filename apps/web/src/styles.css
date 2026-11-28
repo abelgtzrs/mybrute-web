@@ -2348,6 +2348,10 @@ button.chip {
   padding: 2px 7px;
   font-size: var(--t-meta);
 }
+/* other saves of the same brute id, tucked under the first one */
+.bench-sub {
+  margin-left: 18px;
+}
 
 /* ---------- dialog + toast ---------- */
 .dialog {

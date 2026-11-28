@@ -1,7 +1,7 @@
 // Admin tools for Classic mode. Every route needs an admin session, and every change is written to admin_log
 // in the same transaction as the change. Admins correct state (XP, daily fights, the last level-up, owners,
 // names, limits); they never invent stats or level-up choices: those still come only from the original engine.
-import { bitsToHex, displayLevel, hexToChoices, type LevelOption } from "@mybrute/engine";
+import { bitsToHex, displayLevel, hexToChoices, withArmorGfx, type LevelOption } from "@mybrute/engine";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { hashPassword, type Role, type SessionUser } from "./auth";
 import * as classic from "./classic";
@@ -202,7 +202,7 @@ export function deleteUser(db: Db, admin: SessionUser, id: string) {
 interface BruteRow {
   id: string; owner_id: string; owner: string; name: string; seed_id: number; gfx: string; level_ups: number; bits: string;
   xp: number; pending_level_up: boolean; fights_day: string | null; fights_used: number; created_at: Date; fights: number; total?: number;
-  rank: number; rank_titles: number; admin_brute: boolean;
+  rank: number; rank_titles: number; admin_brute: boolean; rank_up_pending: boolean;
 }
 const BRUTE_SORTS: Record<string, string> = {
   new: "b.created_at desc, b.id desc",
@@ -278,6 +278,19 @@ export function resetFights(db: Db, admin: SessionUser, id: string) {
   });
 }
 
+/** Drops today's tournament so the brute can enter again. XP and titles from rounds already watched stay.
+ *  Refused while a won final waits for Rank up: that tournament's page is the only place to accept it. */
+export function resetTournament(db: Db, admin: SessionUser, id: string) {
+  return onBrute(db, id, async (tx, br) => {
+    if (br.rank_up_pending) throw conflict(`${br.name} has a rank up waiting. It has to be accepted first.`, "rank_up_pending");
+    const t = (await tx.query<{ id: string; rounds_opened: number }>(
+      "delete from classic_tournaments where brute_id = $1 and day = $2 returning id, rounds_opened", [br.id, classicDay()])).rows[0];
+    if (!t) throw conflict(`${br.name} hasn't entered today's tournament.`, "no_tournament");
+    await audit(tx, admin, "brute.reset_tournament", bruteTarget(br), { tournamentId: t.id, roundsWatched: t.rounds_opened });
+    return { ok: true };
+  });
+}
+
 export async function renameBrute(db: Db, admin: SessionUser, id: string, b: unknown) {
   const problem = bruteNameProblem(body(b).name);
   if (problem) throw badRequest(problem);
@@ -324,8 +337,8 @@ export function undoLevelUp(db: Db, admin: SessionUser, id: string) {
     const choices = hexToChoices(br.bits, br.level_ups).slice(0, idx);
     const xp = br.xp + (last?.xp_spent ?? requiredXp(displayLevel(idx)));
     await tx.query("delete from level_ups where brute_id = $1 and idx = $2", [br.id, idx]);
-    await tx.query("update brutes set level_ups = $2, bits = $3, xp = $4, pending_level_up = $5 where id = $1",
-      [br.id, idx, bitsToHex(choices, idx), xp, isWaiting(xp, displayLevel(idx), capFor(br.rank, br.admin_brute))]);
+    await tx.query("update brutes set level_ups = $2, bits = $3, xp = $4, pending_level_up = $5, gfx = $6 where id = $1",
+      [br.id, idx, bitsToHex(choices, idx), xp, isWaiting(xp, displayLevel(idx), capFor(br.rank, br.admin_brute)), withArmorGfx(br.gfx, br.seed_id, idx, choices)]);
     // opponents found at the old level no longer match
     await tx.query("delete from opponent_offers where brute_id = $1 and consumed_at is null", [br.id]);
     await audit(tx, admin, "brute.undo_level_up", bruteTarget(br), { level: idx + 2, undone: last?.options[last.choice]?.text ?? null });
@@ -444,6 +457,7 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
   app.get<P>("/api/admin/brutes/:id", async (req) => getBrute(db, req.params.id));
   app.post<P>("/api/admin/brutes/:id/xp", async (req) => setXp(db, me(req), req.params.id, req.body));
   app.post<P>("/api/admin/brutes/:id/reset-fights", async (req) => resetFights(db, me(req), req.params.id));
+  app.post<P>("/api/admin/brutes/:id/reset-tournament", async (req) => resetTournament(db, me(req), req.params.id));
   app.post<P>("/api/admin/brutes/:id/rename", async (req) => renameBrute(db, me(req), req.params.id, req.body));
   app.post<P>("/api/admin/brutes/:id/transfer", async (req) => transferBrute(db, me(req), req.params.id, req.body));
   app.post<P>("/api/admin/brutes/:id/undo-level-up", async (req) => undoLevelUp(db, me(req), req.params.id));

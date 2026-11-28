@@ -21,14 +21,34 @@ import { BenchPage } from "./lab/BenchPage";
 import { LabEntry, MobileLabPage } from "./lab/mobile/MobileLabPage";
 import { TournamentsPage } from "./tournaments/TournamentsPage";
 import { LanguagePicker } from "./ui/language";
+import { Portrait } from "./swf/Portrait";
 
-/** Number of brutes with something left to do today, on the "My brutes" link. Refreshed on every page change. */
-function TodoBadge() {
+/** The "My brutes" link: a badge with the number of brutes with something left to do today, and on hover (or keyboard
+ *  focus) a menu of every brute with the top half of its look. Refreshed on every page change. */
+function MyBrutesNav() {
   const { pathname } = useLocation();
   const { data } = useApi(() => api.brutes(), [pathname]);
   const count = data ? data.brutes.filter(hasSomethingToDo).length : 0;
-  if (!count) return null;
-  return <span className="nav-badge" aria-label={`${count} ${count === 1 ? "brute has" : "brutes have"} something to do`}>{count}</span>;
+  return (
+    <div className="nav-menu">
+      <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span>
+        {count > 0 && <span className="nav-badge" aria-label={`${count} ${count === 1 ? "brute has" : "brutes have"} something to do`}>{count}</span>}
+      </NavLink>
+      {data && data.brutes.length > 0 && (
+        <ul className="brute-menu" aria-label="Your brutes">
+          {data.brutes.map((b) => (
+            <li key={b.id}>
+              <Link to={`/brutes/${b.id}`}>
+                <span className="brute-menu-face"><Portrait gfx={b.gfx} name={b.name} still /></span>
+                <span className="brute-menu-name">{b.name}<span className="muted small">Level {b.level}</span></span>
+                {hasSomethingToDo(b) && <span className="nav-badge" aria-label="Something to do">!</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** The server-free build: the Lab, Tournaments and Guide, open to everyone, saving in the browser. */
@@ -41,8 +61,8 @@ function StaticApp() {
           <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>
           <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>
           <NavLink to="/guide">Guide</NavLink>
-          <LanguagePicker />
         </nav>
+        <div className="masthead-right"><LanguagePicker /></div>
       </header>
       <main>
         <Routes>
@@ -73,11 +93,14 @@ function ServerApp() {
       <header className="masthead">
         <Link to="/" className="wordmark">MyBrute<span>++</span></Link>
         <nav aria-label="Main">
-          <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span>{user && <TodoBadge />}</NavLink>
+          {user ? <MyBrutesNav /> : <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span></NavLink>}
           {user?.role === "admin" && <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>}
           {user?.role === "admin" && <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>}
           <NavLink to="/guide">Guide</NavLink>
           {user?.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
+        </nav>
+        {/* language and account stay on the right; every page link sits on the left, after the wordmark */}
+        <div className="masthead-right">
           <LanguagePicker />
           {user ? (
             <span className="account">
@@ -87,7 +110,7 @@ function ServerApp() {
           ) : (
             <NavLink to="/login">Sign in</NavLink>
           )}
-        </nav>
+        </div>
       </header>
       <main>
         <Routes>

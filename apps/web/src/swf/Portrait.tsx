@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { persoParams } from "@mybrute/engine";
-import { portraitSnapshot } from "./portraitSnapshot";
+import { swfSnapshot } from "./portraitSnapshot";
 import { SwfPlayer } from "./SwfPlayer";
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
 export const Portrait = memo(function Portrait({ gfx, name, flip, lazy = true, className, still }: Props) {
   const params = persoParams(gfx, { stop: true, flip });
   const [failed, setFailed] = useState(false);
-  if (still && !failed) return <StillPortrait params={params} name={name} className={className} onFail={() => setFailed(true)} />;
+  if (still && !failed) return <StillSwf swf="perso.swf" params={params} label={`Portrait of ${name}`} className={"portrait " + (className ?? "")} onFail={() => setFailed(true)} />;
   return (
     <SwfPlayer
       swf="perso.swf"
@@ -30,8 +30,8 @@ export const Portrait = memo(function Portrait({ gfx, name, flip, lazy = true, c
   );
 });
 
-/** The still picture: asked for once the element is near the screen, empty until it arrives. */
-function StillPortrait({ params, name, className, onFail }: { params: string; name: string; className?: string; onFail: () => void }) {
+/** A still picture of a SWF: asked for once the element is near the screen, empty until it arrives. */
+export function StillSwf({ swf, params, label, className, onFail }: { swf: string; params: string; label: string; className?: string; onFail: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
@@ -45,11 +45,11 @@ function StillPortrait({ params, name, className, onFail }: { params: string; na
     if (!near) return;
     let cancelled = false;
     setSrc(null);
-    portraitSnapshot(params).then((url) => !cancelled && setSrc(url), () => !cancelled && onFail());
+    swfSnapshot(swf, params).then((url) => !cancelled && setSrc(url), () => !cancelled && onFail());
     return () => { cancelled = true; };
-  }, [near, params]); // eslint-disable-line react-hooks/exhaustive-deps -- onFail is a fresh arrow each render
+  }, [near, swf, params]); // eslint-disable-line react-hooks/exhaustive-deps -- onFail is a fresh arrow each render
   return (
-    <div ref={box} className={"swf portrait " + (className ?? "")} role="img" aria-label={`Portrait of ${name}`}>
+    <div ref={box} className={"swf " + (className ?? "")} role="img" aria-label={label}>
       {src && <img src={src} alt="" className="portrait-still" />}
     </div>
   );

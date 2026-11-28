@@ -9,6 +9,7 @@
 //    Options offered at level-up i depend only on choices 0..i-1.
 import { GladAPI, Gladiator, LaBrute, type Description, type LevelOption } from "./vendor";
 import { BONUSES } from "./generated/bonuses.js";
+import { gfxParts, gfxString } from "./gfx";
 
 export type Choice = 0 | 1;
 
@@ -73,3 +74,10 @@ export function bitsToB64(choices: readonly number[], n: number): string {
 
 export const CARAC_NAMES = ["Strength", "Agility", "Speed", "Life"] as const;
 export type { Description, LevelOption };
+
+/** The appearance with its armor slot (gfx[1]) matching the brute: 1 when its progression gave it the ARMOR skill, else 0. */
+export function withArmorGfx(gfx: string, id: number, levelUps: number, choices: readonly number[]): string {
+  const p = gfxParts(gfx);
+  p[1] = describe(id, levelUps, choices).fin.perms.includes("ARMOR") ? 1 : 0;
+  return gfxString(p);
+}

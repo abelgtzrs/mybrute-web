@@ -69,8 +69,24 @@ describe("brute ownership and limits", () => {
     await p.newBrute("Sixth");
     const first = (await p.call("GET", "/api/brutes")).body.brutes[0];
     await h.db.query("update settings set value = '5' where key = 'max_brutes_default'");
+    // players can delete only from level 20
+    expect((await p.call("DELETE", `/api/brutes/${first.id}`)).body.error).toBe("delete_too_early");
+    await h.db.query("update brutes set level_ups = 19, bits = $2 where id = $1", [first.id, "00".repeat(3)]);
     expect((await p.call("DELETE", `/api/brutes/${first.id}`)).status).toBe(200);
     expect((await p.call("POST", "/api/brutes", { name: "Seventh", seedId: 7, gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0" })).body.error).toBe("brute_limit");
+  });
+
+  it("lets a player rename a brute once, keeping names unique", async () => {
+    const p = await Player.register(h.app, "alice");
+    const a = await p.newBrute("Alpha");
+    await p.newBrute("Beta");
+    expect((await p.call("PUT", `/api/brutes/${a.id}/name`, { name: "beta" })).body.error).toBe("name_taken");
+    expect((await p.call("GET", `/api/brutes/${a.id}`)).body.canRename).toBe(true);
+    expect((await p.call("PUT", `/api/brutes/${a.id}/name`, { name: "Gamma" })).status).toBe(200);
+    const cell = (await p.call("GET", `/api/brutes/${a.id}`)).body;
+    expect(cell.brute.name).toBe("Gamma");
+    expect(cell.canRename).toBe(false);
+    expect((await p.call("PUT", `/api/brutes/${a.id}/name`, { name: "Delta" })).body.error).toBe("rename_used");
   });
 
   it("can't exceed the limit with simultaneous requests", async () => {

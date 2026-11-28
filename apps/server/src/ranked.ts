@@ -2,12 +2,12 @@
 // classic_tournaments; each round's fight is written to `fights` (and paid) only when the player opens it.
 // Because unopened results never reach `fights`, no other read path can leak them.
 import { randomInt } from "node:crypto";
-import { bitsToHex, displayLevel, hexToChoices } from "@mybrute/engine";
+import { bitsToHex, displayLevel, hexToChoices, withArmorGfx } from "@mybrute/engine";
 import { simulateBracket, type BracketRound, type Entrant, type Npc, type Snapshot } from "./bracket";
 import { ownedBrute, type BruteRow } from "./classic";
 import { isUniqueViolation, withTx, type Db, type Tx } from "./db";
 import { badRequest, conflict, notFound } from "./errors";
-import { bracketSize, capFor, capsuleMaxTarget, classicDay, isWaiting, RANKS, titleXp } from "./rules";
+import { bracketSize, capFor, capsuleMaxTarget, classicDay, isWaiting, nextStep, RANKS, titleXp } from "./rules";
 
 const LIST_PAGE = 20;
 const WIN_XP = 2;
@@ -96,10 +96,8 @@ async function openNext(tx: Tx, b: BruteRow, t: TournamentRow, count: number): P
     // winning the last stored round is the title (the bracket stops at the brute's first loss)
     if (t.champion && roundNo === t.rounds.length) {
       xp += titleXp(t.titles_before);
-      b.rank_titles += 1;
-      // b.rank equals t.rank here: every past tournament is opened before a new entry, so at most one is ever unopened
-      const needed = RANKS[b.rank].titlesNeeded; // null on the top rank: it just keeps counting
-      if (needed !== null && b.rank_titles >= needed) { b.rank += 1; b.rank_titles = 0; }
+      // every won final offers a rank up (one division, or the next rank); the player accepts it (acceptRankUp)
+      b.rank_up_pending = true;
     }
     b.xp = xp;
     // the brute's current level and the possibly new cap decide whether a level-up now waits
@@ -111,8 +109,8 @@ async function openNext(tx: Tx, b: BruteRow, t: TournamentRow, count: number): P
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
       [b.id, t.id, roundNo, round.spec, round.result, round.events, award, t.snapshot.levelUps,
         b.xp, b.pending_level_up, round.playerStats, round.opponentStats])).rows[0];
-    await tx.query("update brutes set xp = $2, pending_level_up = $3, rank = $4, rank_titles = $5 where id = $1",
-      [b.id, b.xp, b.pending_level_up, b.rank, b.rank_titles]);
+    await tx.query("update brutes set xp = $2, pending_level_up = $3, rank = $4, rank_titles = $5, rank_up_pending = $6 where id = $1",
+      [b.id, b.xp, b.pending_level_up, b.rank, b.rank_titles, b.rank_up_pending]);
     t.rounds_opened = roundNo;
     await tx.query("update classic_tournaments set rounds_opened = $2 where id = $1", [t.id, roundNo]);
     fightIds.push(fight.id);
@@ -123,6 +121,20 @@ async function openNext(tx: Tx, b: BruteRow, t: TournamentRow, count: number): P
 async function refuseIfEntered(tx: Tx, bruteId: string, day: string) {
   const r = await tx.query("select 1 from classic_tournaments where brute_id = $1 and day = $2", [bruteId, day]);
   if (r.rows[0]) throw alreadyEntered();
+}
+
+/** Accepts the rank up a won final offered: one division up, or division I of the next rank from the top division. */
+export async function acceptRankUp(db: Db, userId: string, bruteId: string) {
+  return withTx(db, async (tx) => {
+    const b = await ownedBrute(tx, userId, bruteId, true);
+    if (!b.rank_up_pending) throw conflict("This brute has no rank up waiting.", "no_rank_up");
+    const { rank, titles } = nextStep(b.rank, b.rank_titles);
+    // a higher cap may free a level-up that was waiting on banked XP
+    const pending = isWaiting(b.xp, displayLevel(b.level_ups), capFor(rank, b.admin_brute));
+    await tx.query("update brutes set rank = $2, rank_titles = $3, rank_up_pending = false, pending_level_up = $4 where id = $1",
+      [b.id, rank, titles, pending]);
+    return { ok: true, rank: { name: RANKS[rank].name, division: titles } };
+  });
 }
 
 export async function enterTournament(db: Db, userId: string, bruteId: string): Promise<{ tournament: TournamentView }> {
@@ -143,6 +155,7 @@ export async function enterTournament(db: Db, userId: string, bruteId: string): 
       const b = await ownedBrute(tx, userId, bruteId, true);
       await refuseIfEntered(tx, b.id, today);
       if (b.pending_level_up) throw conflict("Choose this brute's level-up before entering a tournament.", "level_up_pending");
+      if (b.rank_up_pending) throw conflict("Accept this brute's rank up before entering a tournament.", "rank_up_pending");
 
       // later training, level-ups or a capsule rewind never change this tournament
       const snapshot: Snapshot = { seedId: b.seed_id, name: b.name, gfx: b.gfx, levelUps: b.level_ups, bits: b.bits };
@@ -228,8 +241,8 @@ export async function useTimeCapsule(db: Db, userId: string, bruteId: string, bo
     const levelUps = (target as number) - 1; // the level-ups that stay
     const choices = hexToChoices(b.bits, b.level_ups).slice(0, levelUps);
     await tx.query("delete from level_ups where brute_id = $1 and idx >= $2", [b.id, levelUps]);
-    await tx.query("update brutes set level_ups = $2, bits = $3, pending_level_up = $4 where id = $1",
-      [b.id, levelUps, bitsToHex(choices, levelUps), isWaiting(b.xp, target as number, cap)]);
+    await tx.query("update brutes set level_ups = $2, bits = $3, pending_level_up = $4, gfx = $5 where id = $1",
+      [b.id, levelUps, bitsToHex(choices, levelUps), isWaiting(b.xp, target as number, cap), withArmorGfx(b.gfx, b.seed_id, levelUps, choices)]);
     // opponents found at the old level no longer match
     await tx.query("delete from opponent_offers where brute_id = $1 and consumed_at is null", [b.id]);
     return { ok: true, level: target as number };

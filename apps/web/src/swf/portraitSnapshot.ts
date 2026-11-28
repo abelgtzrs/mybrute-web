@@ -1,5 +1,5 @@
-// Still pictures of perso.swf portraits, so long lists (the Bench) show <img>s instead of one Flash
-// player per brute. Looks are drawn one at a time in a short-lived hidden player and cached by their
+// Still pictures of SWFs (perso.swf portraits, inventory.swf), so long lists (the Bench, opponents) show
+// <img>s instead of one Flash player each. Looks are drawn one at a time in a short-lived hidden player and cached by their
 // FlashVars, so each look is drawn once per visit.
 //
 // Two Ruffle details this depends on (checked against the pinned 0.7.0 nightly):
@@ -13,31 +13,36 @@ const cache = new Map<string, Promise<string>>();
 let queue: Promise<unknown> = Promise.resolve();
 const frame = () => new Promise((r) => requestAnimationFrame(r));
 
-/** A PNG data URL of perso.swf with these FlashVars. Rejects if Ruffle can't draw it. */
-export function portraitSnapshot(params: string): Promise<string> {
-  let shot = cache.get(params);
+/** stage size of each SWF we take stills of */
+const STAGES: Record<string, [number, number]> = { "perso.swf": [90, 175], "inventory-transparent.swf": [330, 600] };
+
+/** A PNG data URL of this SWF with these FlashVars. Rejects if Ruffle can't draw it. */
+export function swfSnapshot(swf: string, params: string): Promise<string> {
+  const key = swf + "?" + params;
+  let shot = cache.get(key);
   if (!shot) {
-    shot = queue.then(() => draw(params));
+    shot = queue.then(() => draw(swf, params));
     queue = shot.catch(() => {});
     // a failed look can be tried again later
-    shot.catch(() => cache.delete(params));
-    cache.set(params, shot);
+    shot.catch(() => cache.delete(key));
+    cache.set(key, shot);
   }
   return shot;
 }
 
-async function draw(params: string): Promise<string> {
+async function draw(swf: string, params: string): Promise<string> {
   const player = (await ruffleReady()).createPlayer();
-  // twice perso.swf's 90x175 stage, off screen but still rendered (display: none would stop it drawing)
-  player.style.cssText = "position:fixed;left:-1000px;top:0;width:180px;height:350px;pointer-events:none";
+  const [w, h] = STAGES[swf];
+  // twice the stage size, off screen but still rendered (display: none would stop it drawing)
+  player.style.cssText = `position:fixed;left:-${w * 2 + 100}px;top:0;width:${w * 2}px;height:${h * 2}px;pointer-events:none`;
   player.setAttribute("aria-hidden", "true");
   document.body.append(player);
   try {
     await player.load({
-      url: SWF_BASE + "perso.swf", parameters: params, base: SWF_BASE, autoplay: "on", letterbox: "on",
+      url: SWF_BASE + swf, parameters: params, base: SWF_BASE, autoplay: "on", letterbox: "on",
       contextMenu: "off", unmuteOverlay: "hidden", splashScreen: false, logLevel: "warn", wmode: "transparent", backgroundColor: null,
     });
-    // the first frame with anything drawn is the finished portrait; take the second such frame to be safe
+    // the first frame with anything drawn is the finished picture; take the second such frame to be safe
     let drawnFrames = 0;
     for (let i = 0; i < 180; i++) {
       await frame();
@@ -46,7 +51,7 @@ async function draw(params: string): Promise<string> {
       drawnFrames = copy ? drawnFrames + 1 : 0;
       if (copy && drawnFrames === 2) return copy.toDataURL();
     }
-    throw new Error("perso.swf drew nothing");
+    throw new Error(swf + " drew nothing");
   } finally {
     player.remove();
   }

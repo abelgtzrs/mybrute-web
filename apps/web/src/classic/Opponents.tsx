@@ -65,11 +65,11 @@ export function OpponentsPage() {
       <ul className="opponent-grid" aria-busy={list.loading}>
         {list.data?.opponents.map((o) => (
           <li key={o.offerId} className="panel opponent">
-            {/* left half: portrait + name + stats, then the kit, then Fight; right half: the inventory (inventory.swf) */}
+            {/* left half: portrait + name + stats, then the kit, then Fight; right half: the inventory (inventory.swf). Both are still pictures: eight live players were too heavy */}
             <div className="opponent-left">
               <div className="opponent-box opponent-head">
                 <div className="opponent-portrait-box">
-                  <Portrait gfx={o.gfx} name={o.name} flip className="opponent-portrait" />
+                  <Portrait gfx={o.gfx} name={o.name} flip className="opponent-portrait" still />
                 </div>
                 <div className="opponent-id">
                   <h2 className="opponent-name">{o.name}</h2>
@@ -89,7 +89,7 @@ export function OpponentsPage() {
               </button>
             </div>
             <div className="opponent-box opponent-inv">
-              <InventoryPanel brute={{ id: o.seedId, levelUps: o.levelUps, choices: o.choices, name: o.name }} settings={inventory} />
+              <InventoryPanel brute={{ id: o.seedId, levelUps: o.levelUps, choices: o.choices, name: o.name }} settings={inventory} still />
             </div>
           </li>
         ))}
