@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { FightLog, type EngineResult, type FighterStats, type FightSpec, type Description } from "@mybrute/engine";
 import { SwfPlayer } from "../swf/SwfPlayer";
 
-export interface Playback { params: string; nonce: number; snapshot: string; ended: boolean }
+export interface Playback { params: string; /** client file under /swf */ swf: string; nonce: number; snapshot: string; ended: boolean }
 
 interface Props {
   spec: FightSpec;
@@ -21,10 +21,10 @@ export function ArenaPanel({ spec, descs, sim, stats, errors, playback, onPlay, 
     <section className="arena panel" aria-label="Arena">
       <div className="stage">
         {playback ? (
-          <SwfPlayer key={playback.nonce} swf="client.swf" params={playback.params} label="Fight playback" allowScript className="fight-swf" />
+          <SwfPlayer key={playback.nonce} swf={playback.swf} params={playback.params} label="Fight playback" allowScript className="fight-swf" />
         ) : (
           <div className="stage-empty">
-            <p>Press Play to watch this fight in the original Flash client.</p>
+            <p>Press Play to watch this fight in the original Flash client (with smaller panels and fighters when a team has more than one brute).</p>
             <button type="button" className="btn play" disabled={errors.length > 0} onClick={onPlay}>Play fight</button>
           </div>
         )}

@@ -17,6 +17,22 @@ the Haxe-compiled `Gladiator` and `Arena` (progression and combat) and the origi
 | `apps/web` | Vite + React app: Classic screens and the Laboratory. Ruffle is pinned and self-hosted from `public/ruffle`; SWFs live in `public/swf`. |
 | `legacy/` | The previous single-page lab and the client-only prototype, kept for reference. |
 
+## Team fights
+
+The original `client.swf` stacks one full-size HUD panel per brute, which covers most of the arena from about 3 a side.
+For fights with more than one brute a side, the Laboratory plays a **team client** instead: the panels shrink and the
+fighters are drawn smaller, more so the bigger the teams (2 to 5+ a side; the sizes are in `apps/web/src/lab/teamLayout.ts`).
+It is built from the original files, which stay unchanged, by `apps/web/scripts/make-team-swf.mjs` (part of `npm run dev` and
+`npm run build`, output in the git-ignored `public/swf/team/`):
+
+- `client-team.swf`: `client.swf` where the function that creates a HUD panel also multiplies the panel's size and spacing by a
+  `hud` FlashVar (default 1, so without it the client behaves as before). Three small insertions; the script checks the bytes
+  it relies on and refuses to patch anything but the pinned original.
+- `mini_perso_<n>.swf`: `mini_perso.swf` with the fighters at n percent (the five placements on its root timeline are scaled
+  about the fighter's feet).
+
+Classic fights (one brute a side) keep using the original client. Exported payloads still point at the original `mini_perso.swf`.
+
 ## Development
 
 Needs Node 20 or newer. No database setup: development and tests use an embedded PostgreSQL 17

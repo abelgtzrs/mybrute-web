@@ -5,6 +5,7 @@ import {
   type Description, type FightSpec, type SpecBrute,
 } from "@mybrute/engine";
 import { registerEnd, swfUrl } from "../swf/ruffle";
+import { fightLayout } from "./teamLayout";
 import { CommitInput, parseIntStrict } from "../ui/CommitInput";
 import { ArenaPanel, type Playback } from "./ArenaPanel";
 import { Bench } from "./Bench";
@@ -75,7 +76,8 @@ export function LabPage() {
 
   const play = () => {
     if (errors.length) return notify("Fix the problems listed under the arena first.");
-    setPlayback({ params: buildParams(spec, { mini: swfUrl("mini_perso.swf"), end: endUrl }), nonce: Date.now(), snapshot: JSON.stringify(spec), ended: false });
+    const layout = fightLayout(spec);
+    setPlayback({ params: buildParams(spec, { mini: swfUrl(layout.mini), end: endUrl }) + layout.extra, swf: layout.swf, nonce: Date.now(), snapshot: JSON.stringify(spec), ended: false });
     setPanel("arena");
   };
 

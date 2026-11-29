@@ -7,5 +7,7 @@ coverage/
 !.env.example
 # copied from node_modules/@ruffle-rs/ruffle by apps/web/scripts/copy-ruffle.mjs
 apps/web/public/ruffle/
+# built from the original SWFs by apps/web/scripts/make-team-swf.mjs
+apps/web/public/swf/team/
 .pgdata/
 .pgdata-test/
