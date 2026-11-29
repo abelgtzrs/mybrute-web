@@ -9,3 +9,4 @@ export * from "./stats";
 export * from "./lab";
 export { inventoryParams, INVENTORY_LANGS } from "./inventory";
 export * from "./avoid";
+export { ENUM_ORDER } from "./generated/enums.js";

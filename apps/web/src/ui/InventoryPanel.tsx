@@ -1,22 +1,23 @@
-import { useState } from "react";
-import { INVENTORY_LANGS, inventoryParams } from "@mybrute/engine";
-import { SwfPlayer } from "../swf/SwfPlayer";
+import { useMemo, useState } from "react";
+import { describe } from "@mybrute/engine";
+import { InventoryBoard } from "./InventoryBoard";
 
-/** The original inventory.swf, always shown beside the editor (between stats and tabs on phones). */
-export function InventoryPanel({ brute, defaultLang = "en" }: { brute: { id: number; levelUps: number; choices: readonly number[]; name: string }; defaultLang?: string }) {
-  const [lang, setLang] = useState((INVENTORY_LANGS as readonly string[]).includes(defaultLang) ? defaultLang : "en");
+/** A brute's inventory, always shown beside the editor (between stats and tabs on phones). */
+export function InventoryPanel({ brute }: { brute: { id: number; levelUps: number; choices: readonly number[]; name: string } }) {
   const [ownedOnly, setOwnedOnly] = useState(false);
+  const choicesKey = brute.choices.slice(0, brute.levelUps).join("");
+  const kit = useMemo(() => {
+    try { return describe(brute.id, brute.levelUps, brute.choices).fin; } catch { return null; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brute.id, brute.levelUps, choicesKey]);
   return (
     <aside className="editor-inventory" aria-label={`Inventory of ${brute.name}`}>
       <div className="inventory-controls">
-        <label className="inline">Language
-          <select value={lang} onChange={(e) => setLang(e.target.value)}>{INVENTORY_LANGS.map((l) => <option key={l}>{l}</option>)}</select>
-        </label>
-        <label className="check" title="Experimental: hide what this brute doesn't have">
+        <label className="check" title="Hide what this brute doesn't have">
           <input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} /> Owned only
         </label>
       </div>
-      <SwfPlayer swf="inventory-transparent.swf" params={inventoryParams(brute, { lang, ownedOnly })} label={`Inventory of ${brute.name}`} className="inventory-swf" transparent />
+      <InventoryBoard kit={kit} ownedOnly={ownedOnly} label={`Inventory of ${brute.name}`} />
     </aside>
   );
 }

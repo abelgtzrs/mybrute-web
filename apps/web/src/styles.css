@@ -298,8 +298,8 @@ label.wide { grid-column: 1 / -1; }
 .inventory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: none; }
 .inventory-controls label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .inventory-controls select { width: auto; min-height: 30px; padding: 2px 6px; }
-/* inventory.swf is 330x600; Ruffle letterboxes it inside whatever box it gets */
-.inventory-swf { flex: 1 1 0; min-height: 0; width: 100%; }
+/* the inventory is drawn 330x600 and letterboxed inside whatever box it gets (an svg with a viewBox) */
+.inventory-art { flex: 1 1 0; min-height: 0; width: 100%; }
 
 .editor-tabs { min-height: 0; display: flex; flex-direction: column; padding-top: 6px; }
 .editor-tabs > .tabs { flex: none; margin-top: 0; }
@@ -311,7 +311,7 @@ label.wide { grid-column: 1 / -1; }
   .editor-card { display: flex; flex-direction: column; gap: 10px; }
   .editor-info { flex: none; min-height: auto; overflow: visible; }
   .editor-inventory { flex: none; contain: none; height: 240px; border-left: 0; padding: 10px 0 0; border-top: 1.5px solid var(--paper-edge); align-items: center; }
-  .editor-inventory .inventory-swf { width: 132px; }
+  .editor-inventory .inventory-art { width: 132px; }
 }
 
 .editor-empty { display: grid; place-content: center; text-align: center; padding: 40px 16px; color: var(--ink-2); }

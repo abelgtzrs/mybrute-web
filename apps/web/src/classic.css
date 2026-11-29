@@ -101,7 +101,7 @@
 .cell-links { display: grid; gap: 6px; justify-items: center; margin-top: auto; padding-top: 8px; font-weight: 700; }
 .cell-links a { color: var(--team0-deep); }
 /* The middle column is one section: details on the left, the inventory filling the right from top to bottom.
-   The inventory column is as wide as the section height allows (inventory.swf is 330x600). */
+   The inventory column is as wide as the section height allows (the inventory is 330x600). */
 .cell-main { container-type: size; }
 .cell-main > .cell-card {
   flex: 1; min-height: 0; display: grid; gap: 16px;
@@ -111,7 +111,7 @@
 .cell-card-info h2 { margin-bottom: 6px; }
 .cell-card-info .stat-row { margin-bottom: 10px; }
 .cell-levels-title { margin-top: 18px; }
-.cell-card .inventory-swf { flex: 1 1 0; }
+.cell-card .inventory-art { flex: 1 1 0; }
 .cell-side > .cell-stats { flex: 1 1 200px; min-height: 0; display: flex; flex-direction: column; }
 .cell-side > .cell-recent { flex: 0 1 auto; max-height: 48%; min-height: 0; display: flex; flex-direction: column; }
 .editor-info h2 { margin-bottom: 6px; }

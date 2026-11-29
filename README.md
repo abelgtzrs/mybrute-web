@@ -17,6 +17,15 @@ the Haxe-compiled `Gladiator` and `Arena` (progression and combat) and the origi
 | `apps/web` | Vite + React app: Classic screens and the Laboratory. Ruffle is pinned and self-hosted from `public/ruffle`; SWFs live in `public/swf`. |
 | `legacy/` | The previous single-page lab and the client-only prototype, kept for reference. |
 
+## Inventory
+
+A brute's inventory (board of weapons, grid of bonuses, pets) is drawn as SVG in the browser, not by the original
+`inventory.swf`: `src/ui/InventoryBoard.tsx` draws it from `describe(...)`'s kit using art converted from the SWF's own
+vector shapes (`src/inventory/art.generated.ts`, loaded on first use, about 170 KB compressed). Compared with Ruffle playing
+the SWF it differs by under 3 of 255 per colour channel on average (Flash's blur filters are the only approximation).
+There are no tooltips yet. If the SWF ever changes, regenerate the art with `npm run art -w @mybrute/web`
+(`scripts/extract-inventory-art.mjs`; the icon order comes from the engine's `ENUM_ORDER`, read from `glad.js`).
+
 ## Team fights
 
 The original `client.swf` stacks one full-size HUD panel per brute, which covers most of the arena from about 3 a side.
