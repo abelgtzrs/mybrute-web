@@ -1,6 +1,6 @@
 // ENUM_ORDER is read from glad.js's own enum lists; the inventory art is laid out in this order.
 import { describe, expect, it } from "vitest";
-import { BONUSES, ENUM_ORDER, GladAPI } from "../src";
+import { BONUSES, ENUM_ORDER, GladAPI, WEAPON_STATS } from "../src";
 
 describe("ENUM_ORDER", () => {
   it("has the sizes the original inventory uses", () => {
@@ -26,5 +26,14 @@ describe("ENUM_ORDER", () => {
       for (const [list, kind] of [[fin.perms, "Permanent"], [fin.supers, "Super"], [fin.talents, "Talent"], [fin.followers, "Followers"], [fin.weapons, "Weapons"]] as const)
         for (const name of list) expect(ENUM_ORDER[kind]).toContain(name);
     }
+  });
+});
+
+describe("WEAPON_STATS", () => {
+  it("has the numbers of Data.WEAPONS for every weapon", () => {
+    expect(Object.keys(WEAPON_STATS).sort()).toEqual([...ENUM_ORDER.Weapons].sort());
+    expect(WEAPON_STATS.HAMMER).toMatchObject({ damage: 55, tempo: 230, dodge: -40, parry: -50, combo: -40, thrown: false });
+    expect(WEAPON_STATS.POIREAU).toMatchObject({ damage: 5, riposte: 100, accuracy: 100, pierce: 200, combo: 200 });
+    expect(WEAPON_STATS.SHURIKEN).toMatchObject({ damage: 3, tempo: 12, thrown: true });
   });
 });

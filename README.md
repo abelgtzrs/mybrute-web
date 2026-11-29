@@ -23,7 +23,12 @@ A brute's inventory (board of weapons, grid of bonuses, pets) is drawn as SVG in
 `inventory.swf`: `src/ui/InventoryBoard.tsx` draws it from `describe(...)`'s kit using art converted from the SWF's own
 vector shapes (`src/inventory/art.generated.ts`, loaded on first use, about 170 KB compressed). Compared with Ruffle playing
 the SWF it differs by under 3 of 255 per colour channel on average (Flash's blur filters are the only approximation).
-There are no tooltips yet. If the SWF ever changes, regenerate the art with `npm run art -w @mybrute/web`
+Pointing at (or tabbing to) an icon the brute has shows the original's tooltip, in English, French, Spanish or German
+(the texts are read from the SWF's ActionScript into `src/inventory/texts.generated.ts`; three clear mistakes in its English
+weapon names are corrected in the generator: the hammer was "axe", the club "bumps", "halbard"). Weapons get a tooltip too,
+which the original doesn't have: the SWF's weapon name and the fight engine's own numbers for it (`WEAPON_STATS`, read from
+`glad.js`); those row labels are my translations, not the original's. The bear is drawn at 60% so it no longer covers the
+icon grid. If the SWF ever changes, regenerate the art with `npm run art -w @mybrute/web`
 (`scripts/extract-inventory-art.mjs`; the icon order comes from the engine's `ENUM_ORDER`, read from `glad.js`).
 
 ## Team fights

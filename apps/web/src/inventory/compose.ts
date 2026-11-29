@@ -23,12 +23,19 @@ export const LAYOUT = {
   board: { x: 10, y: 8, scale: 0.97 },
   /** the 7 x 6 grid of icons: first icon's corner, and the step between icons */
   icons: { x: 14, y: 220, step: 42, columns: 7 },
+  /** the size of one icon */
+  iconSize: 34,
   /** icons the brute doesn't have are drawn at this opacity (the original uses _alpha = 20) */
   unownedOpacity: 0.196,
   /** the soft shadow under each icon: offset and blur in pixels, colour, opacity */
   iconShadow: { offset: 3, blur: 3, rgb: [102, 0, 0], opacity: 0.25 },
   /** the pets stand on the bottom edge */
   petsBaseline: 600,
+  /**
+   * The bear is drawn smaller than in the original, where its raised paws cover two rows of the icon grid.
+   * At 60% (about the centre of the panther's place) it stands entirely below the grid.
+   */
+  bear: { scale: 0.6, centerX: 210 },
 } as const;
 
 const PERMANENT = ENUM_ORDER.Permanent.length; // 27
@@ -53,6 +60,15 @@ export function ownedIcons(kit: Kit): Set<number> {
   return owned;
 }
 
+/** What a tooltip is about: an icon (by grid position) or a weapon (by index in the engine's Weapons enum). */
+export type Tip = { kind: "icon"; index: number } | { kind: "weapon"; id: number };
+export const tipId = (t: Tip) => (t.kind === "icon" ? `i:${t.index}` : `w:${t.id}`);
+export function parseTip(id: string | null | undefined): Tip | null {
+  const m = /^([iw]):(\d+)$/.exec(id ?? "");
+  if (!m) return null;
+  return m[1] === "i" ? { kind: "icon", index: +m[2] } : { kind: "weapon", id: +m[2] };
+}
+
 const shadowFilter = () => {
   const { offset, blur, rgb, opacity } = LAYOUT.iconShadow;
   // a Flash blur of B pixels with 2 passes has a standard deviation of about B * 0.2887 * sqrt(2)
@@ -64,12 +80,23 @@ const shadowFilter = () => {
     `<feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
 };
 
-/** The inside of the <svg> (viewBox "0 0 6600 12000"). `ownedOnly` leaves out the icons the brute doesn't have. */
-export function composeInventory(art: InventoryArt, kit: Kit, { ownedOnly = false }: { ownedOnly?: boolean } = {}): string {
-  const weaponIds = new Set(kit.weapons.map((w) => ENUM_ORDER.Weapons.indexOf(w)));
-  const { board, icons, unownedOpacity, petsBaseline } = LAYOUT;
+const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-  let out = `<g transform="translate(${px(board.x)} ${px(board.y)}) scale(${board.scale})">${art.BOARD}${art.WEAPONS.filter((w) => weaponIds.has(w.id)).map((w) => w.svg).join("")}</g>`;
+export interface ComposeOptions {
+  /** leave out the icons the brute doesn't have */
+  ownedOnly?: boolean;
+  /** names for the things that have a tooltip: if given, each of them is focusable and labelled */
+  label?: (tip: Tip) => string;
+}
+
+/** The inside of the <svg> (viewBox "0 0 6600 12000"). Icons the brute has and its weapons carry a `data-tip` attribute. */
+export function composeInventory(art: InventoryArt, kit: Kit, { ownedOnly = false, label }: ComposeOptions = {}): string {
+  const weaponIds = new Set(kit.weapons.map((w) => ENUM_ORDER.Weapons.indexOf(w)));
+  const { board, icons, iconSize, unownedOpacity, petsBaseline } = LAYOUT;
+  const target = (tip: Tip) => ` data-tip="${tipId(tip)}"${label ? ` tabindex="0" role="img" aria-label="${escapeAttr(label(tip))}"` : ""}`;
+
+  let out = `<g transform="translate(${px(board.x)} ${px(board.y)}) scale(${board.scale})">${art.BOARD}` +
+    art.WEAPONS.filter((w) => weaponIds.has(w.id)).map((w) => `<g${target({ kind: "weapon", id: w.id })}>${w.svg}</g>`).join("") + `</g>`;
 
   const owned = ownedIcons(kit);
   out += shadowFilter();
@@ -77,12 +104,16 @@ export function composeInventory(art: InventoryArt, kit: Kit, { ownedOnly = fals
     const has = owned.has(i);
     if (!has && ownedOnly) continue;
     const x = icons.x + (i % icons.columns) * icons.step, y = icons.y + Math.floor(i / icons.columns) * icons.step;
-    out += `<g${has ? "" : ` opacity="${unownedOpacity}"`}><g filter="url(#inv-icon-shadow)"><g transform="translate(${px(x)} ${px(y)})">${art.ICONS[i]}</g></g></g>`;
+    // an invisible square makes the whole icon (not just its drawn parts) answer to the pointer
+    const hit = has ? `<rect width="${px(iconSize)}" height="${px(iconSize)}" fill="transparent"/>` : "";
+    out += `<g${has ? "" : ` opacity="${unownedOpacity}"`}><g filter="url(#inv-icon-shadow)"><g transform="translate(${px(x)} ${px(y)})"${has ? target({ kind: "icon", index: i }) : ""}>${hit}${art.ICONS[i]}</g></g></g>`;
   }
 
   // the dog (with an "x2"/"x3" label for more than one), and the panther or, failing that, the bear
   const dogs = kit.followers.filter((f) => f.startsWith("DOG")).length;
-  const big = kit.followers.includes("PANTHER") ? art.PETS.panther : kit.followers.includes("BEAR") ? art.PETS.bear : "";
+  const bear = !kit.followers.includes("PANTHER") && kit.followers.includes("BEAR");
+  const big = kit.followers.includes("PANTHER") ? art.PETS.panther : bear
+    ? `<g transform="translate(${px(LAYOUT.bear.centerX * (1 - LAYOUT.bear.scale))} 0) scale(${LAYOUT.bear.scale})">${art.PETS.bear}</g>` : "";
   const pets = (dogs ? art.PETS.dog : "") + (dogs > 1 ? (dogs === 2 ? art.PETS.badge2 : art.PETS.badge3) : "") + big;
   if (pets) out += `<g transform="translate(0 ${px(petsBaseline)})">${pets}</g>`;
   return out;

@@ -81,7 +81,7 @@ export function BruteEditor({ index, brute, original, desc, spec, dispatch, onSa
 
       {desc && <BruteSummary desc={desc} />}
       </div>
-      <InventoryPanel brute={brute} />
+      <InventoryPanel brute={brute} defaultLang={spec.lang} />
     </section>
 
     {/* how the brute is built: level-up choices, appearance, raw bits */}

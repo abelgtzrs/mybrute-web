@@ -1,7 +1,9 @@
 import { describe as suite, expect, it } from "vitest";
-import { BONUSES, ENUM_ORDER, describe, hexToChoices } from "@mybrute/engine";
+import { BONUSES, ENUM_ORDER, WEAPON_STATS, describe, hexToChoices } from "@mybrute/engine";
 import * as art from "../src/inventory/art.generated";
-import { composeInventory, ICON_COUNT, iconIndex, ownedIcons } from "../src/inventory/compose";
+import { composeInventory, ICON_COUNT, iconIndex, LAYOUT, ownedIcons, parseTip, tipId } from "../src/inventory/compose";
+import { TEXTS } from "../src/inventory/texts.generated";
+import { LANGUAGES, tipContent, type Texts } from "../src/inventory/tooltips";
 
 const kitOf = (id: number, levelUps: number, choices: number[]) => describe(id, levelUps, choices).fin;
 // brute 20208 at level 72 (it holds the bear and the panther), as the original inventory.swf draws it
@@ -61,5 +63,64 @@ suite("composeInventory", () => {
     const axe = art.WEAPONS.find((w) => w.id === ENUM_ORDER.Weapons.indexOf("AXE"))!;
     expect(svg).toContain(sword.svg);
     expect(svg).not.toContain(axe.svg);
+  });
+});
+
+suite("tooltips", () => {
+  const texts = TEXTS as Texts;
+
+  it("has a name and a description for every icon in every language", () => {
+    for (const { code } of LANGUAGES) for (let i = 0; i < ICON_COUNT; i++) {
+      const c = tipContent({ kind: "icon", index: i }, texts, code);
+      expect(c?.title.length, `${code} icon ${i}`).toBeGreaterThan(1);
+      expect(c?.text?.length, `${code} icon ${i}`).toBeGreaterThan(20);
+    }
+  });
+
+  it("reads the same names the original showed (checked against Ruffle: Vitality, Net)", () => {
+    const vitality = tipContent({ kind: "icon", index: iconIndex("Permanent", "SUPER_LIFE") }, texts, "en");
+    expect(vitality?.title).toBe("Vitality");
+    expect(vitality?.text).toMatch(/^Your life expectancy has increased!/);
+    expect(tipContent({ kind: "icon", index: iconIndex("Super", "NET") }, texts, "en")?.title).toBe("Net");
+    expect(tipContent({ kind: "icon", index: iconIndex("Super", "NET") }, texts, "fr")?.title).toBe("Filet");
+    expect(tipContent({ kind: "icon", index: iconIndex("Talent", "STRIKER") }, texts, "en")?.title).toBe("Backup");
+    expect(tipContent({ kind: "icon", index: iconIndex("Talent", "HYPERACTIVE") }, texts, "de")?.title).toBe("Regeneration");
+  });
+
+  it("describes every weapon in every language from the engine's numbers", () => {
+    for (const { code } of LANGUAGES) for (let id = 0; id < ENUM_ORDER.Weapons.length; id++) {
+      const c = tipContent({ kind: "weapon", id }, texts, code);
+      expect(c?.title.length, `${code} weapon ${id}`).toBeGreaterThan(1);
+      expect(c?.stats?.[0].value).toBe(String(WEAPON_STATS[ENUM_ORDER.Weapons[id]].damage));
+    }
+    const hammer = tipContent({ kind: "weapon", id: ENUM_ORDER.Weapons.indexOf("HAMMER") }, texts, "en")!;
+    expect(hammer.title).toBe("Hammer");
+    expect(hammer.stats).toContainEqual({ label: "Dodge", value: "\u221240%" });
+    expect(tipContent({ kind: "weapon", id: ENUM_ORDER.Weapons.indexOf("SHURIKEN") }, texts, "fr")?.note).toMatch(/^Arme de jet\./);
+  });
+
+  it("marks what has a tooltip, and only that", () => {
+    const svg = composeInventory(art, b20208, { label: (tip) => `tip ${tipId(tip)}` });
+    expect(svg.match(/data-tip="i:/g)).toHaveLength(12);
+    expect(svg.match(/data-tip="w:/g)).toHaveLength(b20208.weapons.length);
+    expect(svg).toContain('aria-label="tip i:3"');
+    expect(composeInventory(art, b20208)).not.toContain("tabindex");
+  });
+
+  it("reads tip ids back", () => {
+    expect(parseTip("i:41")).toEqual({ kind: "icon", index: 41 });
+    expect(parseTip(tipId({ kind: "weapon", id: 5 }))).toEqual({ kind: "weapon", id: 5 });
+    expect(parseTip("x:1")).toBeNull();
+    expect(parseTip(null)).toBeNull();
+  });
+});
+
+suite("the bear", () => {
+  it("is drawn smaller, clear of the icon grid", () => {
+    const withBear = composeInventory(art, { ...b20208, followers: ["BEAR"] });
+    expect(withBear).toContain(`scale(${LAYOUT.bear.scale})`);
+    // the grid ends at y = 220 + 5 * 42 + 34 = 464 (plus its shadow); the scaled bear's paws, 208.2 px above the baseline at full size, stay below
+    const gridBottom = LAYOUT.icons.y + 5 * LAYOUT.icons.step + LAYOUT.iconSize + LAYOUT.iconShadow.offset;
+    expect(LAYOUT.petsBaseline - 208.2 * LAYOUT.bear.scale).toBeGreaterThan(gridBottom);
   });
 });
