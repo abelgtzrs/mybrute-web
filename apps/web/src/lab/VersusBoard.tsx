@@ -15,24 +15,38 @@ interface Props {
   onEditSupport: (team: 0 | 1) => void;
 }
 
-/** The two teams facing each other. Team 1 portraits are mirrored, as client.swf shows them. */
+/** The two teams. Every chip shows its brute on the left, mirrored, whichever team it is on. */
 export function VersusBoard({ spec, descs, selected, problems, dispatch, editingSupport, onEditSupport }: Props) {
   return (
     <section className="versus" aria-label="Teams">
-      {([0, 1] as const).map((team) => (
+      {([0, 1] as const).map((team) => {
+        // each team keeps at least one brute, as the editor's Remove does
+        const alone = spec.brutes.filter((b) => b.team === team).length < 2;
+        return (
         <div key={team} className={`team team-${team}`}>
           <h2 className="team-name">Team {team}</h2>
           <ul className="tiles">
             {spec.brutes.map((b, i) => b.team === team && (
               <li key={i}>
                 <BruteTile brute={b} desc={descs[i]} selected={selected === i} problem={problems.has(i)} onSelect={() => dispatch({ type: "select", index: i })} />
+                <button
+                  type="button"
+                  className="tile-remove"
+                  aria-label={`Remove ${b.name || "this brute"} from team ${team}`}
+                  title={alone ? "Each team needs at least one brute." : `Remove ${b.name || "this brute"}`}
+                  disabled={alone}
+                  onClick={() => dispatch({ type: "removeBrute", index: i })}
+                >
+                  ×
+                </button>
               </li>
             ))}
           </ul>
           <TeamExtras spec={spec} team={team} dispatch={dispatch} editing={editingSupport === team} onEdit={() => onEditSupport(team)} />
           <AddBrute team={team} takenIds={spec.brutes.map((b) => b.id)} onAdd={(brute) => dispatch({ type: "addBrute", brute })} />
         </div>
-      ))}
+        );
+      })}
       <div className="vs" aria-hidden="true">VS</div>
     </section>
   );
@@ -41,7 +55,7 @@ export function VersusBoard({ spec, descs, selected, problems, dispatch, editing
 function BruteTile({ brute, desc, selected, problem, onSelect }: { brute: SpecBrute; desc: Description | null; selected: boolean; problem: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={"tile" + (selected ? " selected" : "") + (problem ? " problem" : "")} aria-pressed={selected} onClick={onSelect}>
-      <Portrait gfx={brute.gfx} name={brute.name} flip={brute.team === 1} className="tile-portrait" />
+      <Portrait gfx={brute.gfx} name={brute.name} flip className="tile-portrait" />
       <span className="tile-text">
         <span className="tile-name">{brute.name || "Unnamed"}</span>
         <span className="tile-level">Level {displayLevel(brute.levelUps)}</span>
@@ -68,8 +82,9 @@ export function TeamExtras({ spec, team, dispatch, editing, onEdit }: { spec: Fi
   };
   const on = [s && "support", prop?._sab && "sabotaged", prop?._poi && "poisoned"].filter(Boolean).join(", ");
   return (
-    <details className="extras">
-      <summary>Team extras <span className="muted">{on || "none"}</span></summary>
+    <details className={on ? "extras on" : "extras"}>
+      <summary title={`Team ${team} extras: ${on || "none"}`}>Team extras <span className="muted">{on || "none"}</span></summary>
+      <div className="extras-body">
       <label className="check"><input type="checkbox" checked={!!prop?._sab} onChange={(e) => setTeam({ _sab: e.target.checked || null })} /> Saboteur</label>
       <p className="hint">The other side has a saboteur: each brute on this team gets one weapon that breaks.</p>
       <label className="check"><input type="checkbox" checked={!!prop?._poi} onChange={(e) => setTeam({ _poi: e.target.checked || null })} /> Chef</label>
@@ -83,6 +98,7 @@ export function TeamExtras({ spec, team, dispatch, editing, onEdit }: { spec: Fi
           <button type="button" className="btn small" aria-pressed={editing} onClick={onEdit}>Edit</button>
         </div>
       )}
+      </div>
     </details>
   );
 }
@@ -95,7 +111,11 @@ export function AddBrute({ team, takenIds, onAdd }: { team: 0 | 1; takenIds: num
   const [randomBits, setRandomBits] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  if (!open) return <button type="button" className="add-brute" onClick={() => setOpen(true)}>Add a brute to team {team}</button>;
+  if (!open) return (
+    <button type="button" className="add-brute" aria-label={`Add a brute to team ${team}`} onClick={() => setOpen(true)}>
+      <span className="add-long">Add a brute to team {team}</span>
+    </button>
+  );
   const submit = () => {
     const lvl = parseIntStrict(level), idv = id ? parseIntStrict(id) : undefined;
     if (lvl === null || lvl < 1 || lvl > MAX_LAB_LEVEL) return setError(`Level is 1 to ${MAX_LAB_LEVEL}.`);

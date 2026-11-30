@@ -127,6 +127,19 @@ describe("fights", () => {
     expect(cell.brute.record.fights).toBe(4);
     expect(cell.lifetime.fights).toBe(4);
   });
+
+  it("counts the win streak: training wins since the last non-win", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 60);
+    for (const o of (await opponents(p, b.id)).slice(0, 4)) await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: o.offerId });
+    const results = (await h.db.query<{ result: string }>("select result from fights where brute_id = $1 order by id desc", [b.id])).rows.map((r) => r.result);
+    const expected = results.findIndex((r) => r !== "win");
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.winStreak).toBe(expected === -1 ? results.length : expected);
+    await h.db.query("update fights set result = 'win' where brute_id = $1", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.winStreak).toBe(4);
+    await h.db.query("update fights set result = 'loss' where id = (select max(id) from fights where brute_id = $1)", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.winStreak).toBe(0);
+  });
 });
 
 describe("level-ups", () => {

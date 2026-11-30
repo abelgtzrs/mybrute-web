@@ -496,6 +496,198 @@ label.wide {
 .toolbar-fields input.short {
   width: 4.5em;
 }
+/* second row: the teams take the room left of the fight settings */
+.toolbar-fields {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.toolbar .versus {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+.toolbar .team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+}
+.toolbar .team-1 {
+  flex-direction: row-reverse;
+}
+.toolbar .team-name {
+  flex: none;
+  font-size: 15px;
+  padding: 5px 8px;
+}
+.toolbar .vs {
+  font-size: 22px;
+}
+.toolbar .tiles {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.toolbar .team-1 .tiles {
+  flex-direction: row-reverse;
+}
+.toolbar .tile,
+.toolbar .team-1 .tile {
+  width: auto;
+  height: 44px;
+  overflow: hidden;
+  grid-template-columns: 40px auto;
+  gap: 6px;
+  padding: 0 8px 0 2px;
+  align-items: start;
+  border-width: 1px 1px 1px 4px;
+}
+/* team 1 chips read like team 0's: portrait on the left facing right, team stripe on the left */
+.toolbar .team-1 .tile {
+  text-align: left;
+  border-color: var(--edge);
+  border-left-color: var(--team1);
+  border-width: 1px 1px 1px 4px;
+}
+.toolbar .team-1 .tile .tile-portrait {
+  order: 0;
+}
+/* perso.swf is 90x175: a 40px-wide portrait in a 44px-tall chip shows the head and shoulders */
+.toolbar .tile-portrait {
+  width: 40px;
+  height: auto;
+  aspect-ratio: 90 / 175;
+  margin-top: 1px;
+}
+.toolbar .tile-text {
+  align-self: center;
+}
+.toolbar .tile-name {
+  font-size: 15px;
+  max-width: 9em;
+}
+.toolbar .tile-level {
+  font-size: var(--t-meta);
+  line-height: 1.1;
+}
+/* × on a chip's corner removes that brute from the fight */
+.tiles > li {
+  position: relative;
+}
+.tile-remove {
+  /* inside the chip's corner: the scrolling chip row would clip anything sticking out */
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: var(--leather-2, #333);
+  color: var(--on-leather, #fff);
+  font: 700 13px/1 sans-serif;
+  cursor: pointer;
+  z-index: 1;
+}
+.tile-remove:hover:not(:disabled),
+.tile-remove:focus-visible {
+  background: var(--team1);
+  color: #fff;
+}
+.tile-remove:disabled {
+  display: none;
+}
+/* room for the × so it never covers the name */
+.toolbar .tile,
+.toolbar .team-1 .tile {
+  padding: 0 22px 0 2px;
+}
+.toolbar :is(.tile-id, .tile-stats) {
+  display: none;
+}
+.toolbar .add-brute {
+  flex: none;
+  min-height: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+/* just a + in the toolbar (the full label stays for screen readers via aria-label) */
+.toolbar .add-long {
+  display: none;
+}
+.toolbar .add-brute::before {
+  content: "+";
+}
+/* "Team extras" shortens to "Extras"; gold when something is switched on (the summary's title says what) */
+.toolbar .extras summary {
+  font-size: 0;
+}
+.toolbar .extras summary::after {
+  content: "Extras";
+  font-size: var(--t-small);
+}
+.toolbar .extras.on summary {
+  color: var(--gold);
+}
+.toolbar .extras {
+  flex: none;
+  position: static;
+}
+.toolbar .extras summary {
+  white-space: nowrap;
+  color: var(--on-leather-2);
+}
+/* popovers under the team: its extras, and the add-brute form */
+.toolbar :is(.extras-body, .add-form) {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 320px;
+  padding: 10px 12px;
+  background: var(--leather-2, var(--night));
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
+.toolbar .team-0 :is(.extras-body, .add-form) {
+  left: 0;
+}
+.toolbar .team-1 :is(.extras-body, .add-form) {
+  right: 0;
+}
+.toolbar .add-form {
+  background: var(--paper);
+}
+.toolbar .extras-body {
+  text-align: left;
+}
+.toolbar .extras-body label.check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+/* .toolbar-fields input sets a seed-sized width; checkboxes keep their own */
+.toolbar :is(.extras-body, .add-form) input[type="checkbox"] {
+  width: auto;
+}
+.toolbar .extras-body .check:first-child {
+  margin-top: 0;
+}
+
 /* phones: one row that scrolls sideways instead of stacking */
 @media (max-width: 699px) {
   .toolbar {
@@ -524,7 +716,7 @@ label.wide {
   display: grid;
   gap: 14px;
   grid-template-columns:
-    var(--w-teams, minmax(240px, 290px)) minmax(0, var(--f-editor, 1.45fr))
+    var(--w-teams, minmax(270px, 330px)) minmax(0, var(--f-editor, 1.45fr))
     minmax(0, var(--f-arena, 1fr));
 }
 .col-resizer {
@@ -875,7 +1067,7 @@ label.wide {
   color: var(--on-leather);
   margin-top: 8px;
 }
-.extras > .hint {
+.extras .hint {
   color: var(--on-leather-2);
   margin: 0 0 0 22px;
   font-size: var(--t-meta);
@@ -916,18 +1108,17 @@ label.wide {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* the card fills the column; the level-ups list inside it takes the spare height and scrolls */
 .col-editor > .editor-card {
-  flex: none;
-}
-.col-editor > .editor-tabs {
-  flex: 1 1 0;
-  min-height: 160px;
+  flex: 1 1 auto;
+  min-height: 420px;
 }
 .editor-card {
   min-height: 0;
   display: grid;
   gap: 16px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* the details hold the controls and the level-ups, so they get more room than the inventory */
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
 .editor-source {
   margin: 0 0 8px;
@@ -958,9 +1149,11 @@ label.wide {
   overscroll-behavior: contain;
   align-content: start;
 }
-/* fitting the content (no height set): cap the kit so it scrolls rather than stretching the card */
-.editor-card:not([style]) .kit-scroll {
-  max-height: 14em;
+/* the brute editor: weapons, supers, pets and skills fill the details column down to the bottom of the card */
+.editor-info .kit-scroll {
+  padding: 8px;
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-panel);
 }
 
 /* the inventory fills the right half at the height the details give it (contain: size keeps it from stretching the section) */
@@ -1112,9 +1305,6 @@ label.wide {
   .editor-tabs > .tab-panel {
     overflow: visible;
   }
-  .col-editor > .height-divider {
-    display: none;
-  }
   /* level, id and its two buttons don't fit one row */
   .editor-fields .editor-line {
     flex-wrap: wrap;
@@ -1170,8 +1360,66 @@ label.wide {
   gap: 10px;
   align-items: start;
 }
+/* level-ups: the left column, above the Bench; the bulk controls stay put and the list scrolls */
+.col-teams > .lab-levelups {
+  flex: 1 1 auto;
+  min-height: 240px;
+}
+.lab-levelups .levelups-title .muted {
+  font: 600 var(--t-small) var(--font-body, inherit);
+}
+.lab-levelups .levelups-bar .row {
+  gap: 4px;
+}
+.lab-levelups .levelups-bar :is(.btn.small, select) {
+  min-height: 26px;
+  padding: 1px 8px;
+  font-size: var(--t-meta);
+}
+.lab-levelups .levelups-bar :is(.lock-level, .hint) {
+  font-size: var(--t-meta);
+}
+/* the three bulk buttons share one line, wrapping their own words rather than stacking */
+.lab-levelups .levelups-bar .row > .btn.small {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+  padding: 3px 6px;
+}
+.lab-levelups .levelups-bar .row > .lock-level {
+  flex: 1 0 100%;
+}
 .editor-portrait {
   width: calc(96px * var(--portrait-scale, 1));
+}
+/* the portrait with its Flip / Mini toggles under it */
+.editor-look {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.editor-look-btns {
+  display: flex;
+  gap: 4px;
+}
+.editor-look-btns .btn.small {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: var(--t-meta);
+}
+.lab .editor-look-btns .btn.small[aria-pressed="true"] {
+  background: linear-gradient(var(--gold-hi), var(--gold));
+  color: var(--ink);
+}
+/* miniview.swf is a 70x90 stage */
+.mini-portrait.editor-portrait {
+  height: auto;
+  aspect-ratio: 70 / 90;
+}
+.mini-portrait-swf {
+  width: 100%;
+  height: 100%;
 }
 /* brute size picker (S / M / L), shared by the cell, the lab teams and the lab editor */
 .brute-size { display: flex; gap: 6px; }
@@ -1180,9 +1428,14 @@ label.wide {
   color: var(--ink);
 }
 .editor-fields {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+/* level, id and the team / save / inventory controls share one row that wraps when narrow */
+.editor-line.id-row {
+  flex-wrap: wrap;
 }
 .editor-line {
   display: flex;
@@ -1228,18 +1481,12 @@ label.wide {
 }
 /* team, actions, save/export and inventory options: one tight block of 28px controls under a hairline */
 .editor-actions {
-  display: grid;
-  gap: 6px;
-  margin-top: 2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--paper-edge);
-  font-size: var(--t-meta);
-}
-.action-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  font-size: var(--t-meta);
 }
 .editor-actions :is(.btn.small, select) {
   min-height: 28px;
@@ -1266,12 +1513,11 @@ label.wide {
 .action-end {
   display: flex;
   gap: 4px;
-  margin-left: auto;
 }
 .joined {
   display: flex;
-  flex: 1;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 9em;
 }
 .joined label {
   flex: 1;
@@ -1560,6 +1806,22 @@ label.wide {
 .opt.bonus {
   font-weight: 800;
   color: var(--ink);
+  position: relative;
+  padding-top: 17px;
+}
+.opt-tag {
+  position: absolute;
+  top: 3px;
+  left: 10px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--paper-lo);
+  color: var(--ink-3);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
 }
 .opt[aria-pressed="true"] {
   border-color: var(--ink);
@@ -1916,30 +2178,6 @@ button.chip {
   padding-left: 8px;
 }
 
-/* drag to set the brute editor's height */
-.height-divider {
-  flex: none;
-  height: 10px;
-  margin: -6px 0;
-  cursor: row-resize;
-  position: relative;
-  touch-action: none;
-}
-.height-divider::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 3px;
-  width: 48px;
-  height: 4px;
-  margin-left: -24px;
-  border-radius: 2px;
-  background: var(--leather-3);
-}
-.height-divider:hover::before,
-.height-divider:focus-visible::before {
-  background: var(--gold);
-}
 .arena-fight {
   flex: none;
   display: flex;

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { ArenaPanel } from "./ArenaPanel";
 import { ColumnResizers } from "./ColumnResizers";
 import { Bench } from "./Bench";
-import { BruteEditor } from "./BruteEditor";
+import { BruteEditor, LevelUps } from "./BruteEditor";
 import { FightFields } from "./FightFields";
 import { PayloadDialog } from "./PayloadDialog";
 import { ParametersDialog } from "./ParametersDialog";
@@ -23,7 +23,6 @@ const PANELS: [Panel, string][] = [
 ];
 const PHONE = "(max-width: 699px)";
 const BESIDE = "(min-width: 1100px)";
-const HEIGHT_KEY = "mybrute.lab.editorHeight";
 
 export function LabPage() {
   const [panel, setPanel] = useState<Panel>(() => (window.matchMedia(PHONE).matches ? "teams" : "editor"));
@@ -47,23 +46,6 @@ export function LabPage() {
     return () => window.removeEventListener("keydown", on);
   }, [expanded]);
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const [editorHeight, setEditorHeight] = useState<number | null>(() => {
-    try {
-      const v = Number(localStorage.getItem(HEIGHT_KEY));
-      return v > 0 ? v : null;
-    } catch {
-      return null;
-    }
-  });
-  const changeEditorHeight = (h: number | null) => {
-    setEditorHeight(h);
-    try {
-      if (h) localStorage.setItem(HEIGHT_KEY, String(h));
-      else localStorage.removeItem(HEIGHT_KEY);
-    } catch {
-      /* still applies for this visit */
-    }
-  };
   const [size] = useBruteSize();
   const open = editorTargets(lab);
 
@@ -95,6 +77,15 @@ export function LabPage() {
           </Link>
         </div>
         <div className="toolbar-fields">
+          <VersusBoard
+            spec={spec}
+            descs={lab.descs}
+            selected={selected}
+            problems={lab.problems}
+            dispatch={lab.act}
+            editingSupport={draft?.kind === "support" ? draft.team : null}
+            onEditSupport={lab.editSupport}
+          />
           <FightFields lab={lab} />
           <button type="button" className="btn play" onClick={lab.play} disabled={lab.errors.length > 0}>
             Play fight
@@ -105,15 +96,17 @@ export function LabPage() {
       <div className="workspace" data-panel={panel} data-expanded={expanded || undefined} ref={workspaceRef}>
         <ColumnResizers workspace={workspaceRef} />
         <div className="col col-teams">
-          <VersusBoard
-            spec={spec}
-            descs={lab.descs}
-            selected={selected}
-            problems={lab.problems}
-            dispatch={lab.act}
-            editingSupport={draft?.kind === "support" ? draft.team : null}
-            onEditSupport={lab.editSupport}
-          />
+          {/* level-ups of the brute open in the editor; only the list scrolls */}
+          <section className="panel editor-tabs lab-levelups" aria-labelledby="levelups-title">
+            <h3 id="levelups-title" className="levelups-title">
+              Level-ups{open && <span className="muted"> {open.brute.name}</span>}
+            </h3>
+            {open?.desc ? (
+              <LevelUps brute={open.brute} desc={open.desc} originalLevelUps={open.original?.levelUps ?? open.brute.levelUps} update={open.update} />
+            ) : (
+              <p className="muted">Pick a brute to choose its level-ups.</p>
+            )}
+          </section>
           <Bench
             items={lab.bench}
             takenIds={spec.brutes.map((b) => b.id)}
@@ -143,8 +136,6 @@ export function LabPage() {
               onClose={open.onClose}
               saveTargets={open.saveTargets}
               onSaveTo={lab.saveTo}
-              height={editorHeight}
-              onHeight={changeEditorHeight}
             />
           ) : (
             <section className="panel editor-empty">

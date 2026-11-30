@@ -63,7 +63,7 @@ export interface LevelUpRecord { index: number; level: number; choice: 0 | 1; ch
 export interface Cell {
   brute: BruteSummary; canChangeAppearance: boolean; canRename: boolean; canDelete: boolean; bits: string; attributes: Attributes; kit: Kit; check: boolean;
   pendingOptions: [LevelOption, LevelOption] | null; lifetime: Record<string, number>;
-  recentFights: FightListItem[]; levelUps: LevelUpRecord[];
+  recentFights: FightListItem[]; winStreak: number; levelUps: LevelUpRecord[];
   todayTournamentId: string | null; rankUpTournamentId: string | null; // set once the brute has entered today's tournament
   capsule: { maxTarget: number } | null; // set only while the time capsule is usable
 }

@@ -74,13 +74,16 @@ export function useLab({ onShowEditor, onShowArena }: LabOptions = {}) {
   // "Try a copy in the Lab" from a Classic cell passes the brute in the navigation state; it is only a copy
   const location = useLocation();
   const { lang } = useLanguage();
-  // new fights start in the site language; loaded payloads keep their own
+  // the fight's language is the site language (the picker next to the username); loaded payloads follow it too
   // the Bench page's "Fight" passes a label too, since its brute isn't a Classic copy
   const [state, dispatch] = useReducer(labReducer, location.state as { brute?: SpecBrute; label?: string } | null, (from) => {
     const s = initLab(from?.brute, from?.label);
     return { ...s, spec: { ...s.spec, lang } };
   });
   const { spec, selected } = state;
+  useEffect(() => {
+    if (spec.lang !== lang) dispatch({ type: "setFight", patch: { lang } });
+  }, [lang, spec.lang]);
   const store = useLabStore();
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [toast, setToast] = useState<string | null>(null);

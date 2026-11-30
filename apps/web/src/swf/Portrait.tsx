@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { persoParams } from "@mybrute/engine";
 import { swfSnapshot } from "./portraitSnapshot";
+import { swfUrl } from "./ruffle";
 import { SwfPlayer } from "./SwfPlayer";
 
 interface Props {
@@ -29,6 +30,17 @@ export const Portrait = memo(function Portrait({ gfx, name, flip, lazy = true, c
     />
   );
 });
+
+/** A brute as the fight client draws it: the original mini_perso.swf, hosted by miniview.swf (tools/miniview), standing idle.
+ *  flip mirrors the player (the SWF draws it one way only). */
+export function MiniPortrait({ gfx, name, flip, className }: { gfx: string; name: string; flip?: boolean; className?: string }) {
+  const params = new URLSearchParams({ gfx, mini: swfUrl("mini_perso.swf") }).toString();
+  return (
+    <div className={"mini-portrait " + (className ?? "")} style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <SwfPlayer swf="miniview.swf" params={params} label={`Fight sprite of ${name}`} lazy={false} transparent className="mini-portrait-swf" />
+    </div>
+  );
+}
 
 /** A still picture of a SWF: asked for once the element is near the screen, empty until it arrives. */
 export function StillSwf({ swf, params, label, className, onFail }: { swf: string; params: string; label: string; className?: string; onFail: () => void }) {

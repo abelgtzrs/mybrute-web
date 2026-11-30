@@ -184,13 +184,33 @@
   .cell-card-info > .levelup-log { flex: none; max-height: 50vh; }
 }
 
+/* training: a quarter for your brute, three quarters for the opponents; each side scrolls on its own */
+.training { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 12px; min-height: 0; }
+/* the opponents and the results under them scroll together */
+.training-opponents { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.training-opponents > .opponent-grid { flex: none; overflow: visible; }
+.training-results { flex: none; display: grid; gap: 8px; }
+.training-results .section-head h2 { margin: 0; }
+.training-results .fight-list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.training-brute { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.training-portrait { width: 60%; max-width: 180px; height: auto; aspect-ratio: 74 / 104; align-self: center; }
+.panel .training-name { font: 28px/1.05 var(--font-display); margin: 0; text-align: center; }
+.training-level { margin: 0; text-align: center; }
+.training-last { margin: 0; padding: 8px 10px; border-radius: 8px; font-weight: 700; background: var(--paper-lo); }
+.training-last.win { background: rgb(80 160 60 / 0.2); }
+.training-last.loss { background: rgb(190 50 40 / 0.18); }
+.training-brute .editor-inventory { contain: none; display: block; height: auto; aspect-ratio: 330 / 600; flex: none; overflow: hidden; border: 0; padding: 0; }
+.training-brute .editor-inventory .inventory-swf { display: block; width: 100%; height: auto; aspect-ratio: 330 / 600; }
+.skip-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+@media (max-width: 1099px) { .training { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .training-brute, .training .opponent-grid { overflow: visible; } }
+
 /* opponent selection: always 4 columns x 2 rows. Each card: left = portrait, name and stats / the kit / Fight;
    right = the inventory. A card is as tall as its inventory, so nothing inside is cut off or left empty.
    Sizes come from the card's own width (cqi), so the layout keeps its proportions at any screen size. */
 .opponent-grid { list-style: none; margin: 0; padding: 4px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; }
 .opponent-grid > li { container-type: inline-size; }
 /* a card scales with its own width, so narrower screens get fewer columns instead of unreadable cards */
-@media (max-width: 1099px) { .opponent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1499px) { .opponent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 699px) {
   .opponent-grid { grid-template-columns: minmax(0, 1fr); }
   .opponent .opponent-fight.btn.play { min-height: 40px; }
@@ -206,12 +226,19 @@
 .opponent-portrait-box { border: 1.5px solid var(--paper-edge); border-radius: 0.6em; display: grid; place-items: center; overflow: hidden; }
 .opponent-portrait { width: 100%; height: auto; aspect-ratio: 74 / 104; }
 .opponent-id { min-width: 0; display: grid; align-content: start; gap: 0.25em; }
+/* name on its own row (9-10 digit ids need the full width), portrait beside the level, stats across the bottom */
+.opponent-head { grid-template-areas: "name name" "portrait level" "stats stats"; }
+.opponent-head .opponent-id { display: contents; }
+.opponent-head .opponent-name { grid-area: name; }
+.opponent-head .opponent-level { grid-area: level; align-self: start; }
+.opponent-head .opponent-portrait-box { grid-area: portrait; }
+.opponent-head > .opponent-stats { grid-area: stats; }
 /* 9-10 digit ids fit on one line at this size (".opponent" outranks the shared ".panel h2" rule) */
 .opponent .opponent-name { font: 1.5em/1.05 var(--font-display); margin: 0; padding-bottom: 0.12em; border-bottom: 1.5px solid var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .opponent-level { font-size: 0.95em; color: var(--ink); line-height: 1.1; }
 .opponent-stats { margin: 0; display: grid; gap: 0.2em; }
 .opponent-stats div { display: flex; align-items: center; justify-content: space-between; gap: 0.3em; padding: 0.1em 0.5em; border-radius: 999px; background: var(--paper-lo); }
-.opponent-stats dt { display: flex; align-items: center; gap: 0.35em; font-weight: 800; color: var(--ink-2); white-space: nowrap; min-width: 0; }
+.opponent-stats dt { display: flex; align-items: center; gap: 0.35em; font-weight: 800; color: var(--ink-2); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .opponent-stats svg { width: 1.15em; height: 1.15em; flex: none; color: var(--ink); }
 .opponent-stats dd { margin: 0; font: 1.15em/1.1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
 

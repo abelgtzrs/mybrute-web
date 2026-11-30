@@ -166,6 +166,8 @@
 .lab.term .vs { display: none; }
 .lab.term .add-brute { border: 0; min-height: 30px; padding: 0 2px; text-align: left; color: var(--ink-3); background: none; }
 .lab.term .add-brute::before { content: "+ "; }
+.lab.term .toolbar .add-brute::before { content: "+"; }
+.lab.term .toolbar .vs { display: block; }
 .lab.term .add-brute:hover { color: var(--gold); background: none; }
 .lab.term .stat-row { gap: 0; border-block: 1px solid var(--paper-edge); padding: 6px 0; }
 .lab.term .stat-row div { background: none; padding: 0 10px 0 0; }

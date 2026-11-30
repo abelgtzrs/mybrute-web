@@ -1,5 +1,5 @@
-// The fight-wide settings (seed, arena, language, theme). The desktop toolbar and the mobile settings sheet both show these.
-import { arenaRank, INVENTORY_LANGS, randomSeed, rankArena } from "@mybrute/engine";
+// The fight-wide settings (seed, arena, theme; the language is the site's, picked next to the username). The desktop toolbar and the mobile settings sheet both show these.
+import { arenaRank, randomSeed, rankArena } from "@mybrute/engine";
 import { CommitInput, parseIntStrict } from "../ui/CommitInput";
 import { THEMES, type Lab, type Theme } from "./useLab";
 
@@ -34,14 +34,6 @@ export function FightFields({ lab }: { lab: Lab }) {
           {/* a loaded id outside this list is kept in it */}
           {[...new Set([spec.arena, ...ARENA_IDS])].sort((a, b) => a - b).map((id) => (
             <option key={id} value={id}>{arenaLabel(id)}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Language
-        <select value={spec.lang} onChange={(e) => dispatch({ type: "setFight", patch: { lang: e.target.value } })}>
-          {[...new Set([spec.lang, ...INVENTORY_LANGS])].map((l) => (
-            <option key={l}>{l}</option>
           ))}
         </select>
       </label>

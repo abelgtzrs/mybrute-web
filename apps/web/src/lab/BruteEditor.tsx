@@ -19,9 +19,8 @@ import {
   type Description,
   type SpecBrute,
 } from "@mybrute/engine";
-import { Portrait } from "../swf/Portrait";
+import { MiniPortrait, Portrait } from "../swf/Portrait";
 import {
-  InventoryControls,
   InventoryPanel,
   useInventorySettings,
 } from "../ui/InventoryPanel";
@@ -63,9 +62,6 @@ interface Props {
   onClose?: () => void;
   saveTargets: [SaveTarget, string][];
   onSaveTo: (target: SaveTarget, b: SpecBrute) => void;
-  /** the details card's height in px, set with the divider below it; null fits the content */
-  height: number | null;
-  onHeight: (h: number | null) => void;
 }
 
 export function BruteEditor({
@@ -82,35 +78,47 @@ export function BruteEditor({
   onClose,
   saveTargets,
   onSaveTo,
-  height,
-  onHeight,
 }: Props) {
-  const card = useRef<HTMLElement>(null);
   const [target, setTarget] = useState<SaveTarget>(saveTargets[0][0]);
   const [showLook, setShowLook] = useState(false);
   const [stanceError, setStanceError] = useState("");
   const [copied, setCopied] = useState("");
+  // how the editor shows the brute: facing left or right, as the full portrait (perso.swf) or the fight sprite (mini_perso.swf)
+  const [view, setView] = useState(readView);
+  const changeView = (patch: Partial<typeof view>) => {
+    const next = { ...view, ...patch };
+    setView(next);
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(next)); } catch { /* still applies for this visit */ }
+  };
   const { stance } = destiny(brute.id);
-  const inventory = useInventorySettings(lang);
+  // the inventory's language is the fight's (= the site's); "owned only" stays off
+  const inventory = { ...useInventorySettings(lang), lang };
 
   return (
     <>
       {/* the brute itself: details on the left, the original inventory on the right, half each */}
       <section
-        ref={card}
         className="editor-card panel"
-        style={height ? { height } : undefined}
         aria-label={`${brute.name}: details and inventory`}
       >
         <div className="editor-info">
           {source && <p className="editor-source">{source}</p>}
           <div className="editor-head">
-            <Portrait
-              gfx={brute.gfx}
-              name={brute.name}
-              lazy={false}
-              className="editor-portrait"
-            />
+            <div className="editor-look">
+              {view.mini ? (
+                <MiniPortrait key={brute.gfx} gfx={brute.gfx} name={brute.name} flip={view.flip} className="editor-portrait" />
+              ) : (
+                <Portrait gfx={brute.gfx} name={brute.name} flip={view.flip} lazy={false} className="editor-portrait" />
+              )}
+              <div className="editor-look-btns">
+                <button type="button" className="btn small ghost" aria-pressed={view.flip} title="Face the other way" onClick={() => changeView({ flip: !view.flip })}>
+                  Flip
+                </button>
+                <button type="button" className="btn small ghost" aria-pressed={view.mini} title="Show the small sprite the fight uses (mini_perso.swf)" onClick={() => changeView({ mini: !view.mini })}>
+                  Mini
+                </button>
+              </div>
+            </div>
             <div className="editor-fields">
               <label className="name-field">
                 <span className="sr-only">Name</span>
@@ -124,7 +132,7 @@ export function BruteEditor({
                   }}
                 />
               </label>
-              <div className="editor-line">
+              <div className="editor-line id-row">
                 <label className="level-field">
                   Level
                   <CommitInput
@@ -168,6 +176,78 @@ export function BruteEditor({
                     />
                   </span>
                 </label>
+                {/* team, brute actions, where to keep it and the inventory options, on the id row (wraps when narrow) */}
+                <span className="editor-actions">
+                  {teamCount !== undefined && (
+                    <fieldset className="team-switch">
+                      <legend className="sr-only">Team</legend>
+                      <span className="action-tag" aria-hidden="true">Team</span>
+                      {([0, 1] as const).map((t) => (
+                        <label key={t} className={`seg team-${t}`} title={`Team ${t}`}>
+                          <input
+                            type="radio"
+                            name="editor-team"
+                            checked={brute.team === t}
+                            disabled={brute.team !== t && teamCount < 2}
+                            onChange={() => update({ team: t })}
+                          />
+                          {t}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  <span className="action-end">
+                    <button type="button" className="btn small ghost" disabled={!original} onClick={onReset}>
+                      Reset
+                    </button>
+                    {onRemove && (
+                      <button
+                        type="button"
+                        className="btn small danger"
+                        disabled={teamCount !== undefined && teamCount < 2}
+                        title={teamCount !== undefined && teamCount < 2 ? "Each team needs at least one brute." : undefined}
+                        onClick={onRemove}
+                      >
+                        Remove
+                      </button>
+                    )}
+                    {onClose && (
+                      <button type="button" className="btn small ghost" onClick={onClose}>
+                        Close
+                      </button>
+                    )}
+                  </span>
+                  {/* select and Save read as one control: pick a list, save to it */}
+                  <span className="joined">
+                    <label>
+                      <span className="sr-only">Save to</span>
+                      <select value={target} onChange={(e) => setTarget(e.target.value as SaveTarget)}>
+                        {saveTargets.map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className="btn small" onClick={() => onSaveTo(target, brute)}>
+                      Save
+                    </button>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn small ghost"
+                    title="Copy this brute as a text code you can import on the Bench"
+                    onClick={() =>
+                      navigator.clipboard.writeText(exportBrute(brute)).then(
+                        () => setCopied("Copied"),
+                        () => setCopied("Clipboard unavailable"),
+                      ).then(() => setTimeout(() => setCopied(""), 1500))
+                    }
+                  >
+                    {copied || "Export code"}
+                  </button>
+                  <span className="sr-only" role="status">{copied}</span>
+                </span>
               </div>
               <div className="editor-line extra-toggles">
                 <label
@@ -211,83 +291,6 @@ export function BruteEditor({
                   {stanceError}
                 </p>
               )}
-              {/* one compact block: team + brute actions, then where to keep it, then the inventory's own options */}
-              <div className="editor-actions">
-                <div className="action-row">
-                  {teamCount !== undefined && (
-                    <fieldset className="team-switch">
-                      <legend className="sr-only">Team</legend>
-                      <span className="action-tag" aria-hidden="true">Team</span>
-                      {([0, 1] as const).map((t) => (
-                        <label key={t} className={`seg team-${t}`} title={`Team ${t}`}>
-                          <input
-                            type="radio"
-                            name="editor-team"
-                            checked={brute.team === t}
-                            disabled={brute.team !== t && teamCount < 2}
-                            onChange={() => update({ team: t })}
-                          />
-                          {t}
-                        </label>
-                      ))}
-                    </fieldset>
-                  )}
-                  <span className="action-end">
-                    <button type="button" className="btn small ghost" disabled={!original} onClick={onReset}>
-                      Reset
-                    </button>
-                    {onRemove && (
-                      <button
-                        type="button"
-                        className="btn small danger"
-                        disabled={teamCount !== undefined && teamCount < 2}
-                        title={teamCount !== undefined && teamCount < 2 ? "Each team needs at least one brute." : undefined}
-                        onClick={onRemove}
-                      >
-                        Remove
-                      </button>
-                    )}
-                    {onClose && (
-                      <button type="button" className="btn small ghost" onClick={onClose}>
-                        Close
-                      </button>
-                    )}
-                  </span>
-                </div>
-                <div className="action-row">
-                  {/* select and Save read as one control: pick a list, save to it */}
-                  <span className="joined">
-                    <label>
-                      <span className="sr-only">Save to</span>
-                      <select value={target} onChange={(e) => setTarget(e.target.value as SaveTarget)}>
-                        {saveTargets.map(([k, label]) => (
-                          <option key={k} value={k}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button type="button" className="btn small" onClick={() => onSaveTo(target, brute)}>
-                      Save
-                    </button>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn small ghost"
-                    title="Copy this brute as a text code you can import on the Bench"
-                    onClick={() =>
-                      navigator.clipboard.writeText(exportBrute(brute)).then(
-                        () => setCopied("Copied"),
-                        () => setCopied("Clipboard unavailable"),
-                      ).then(() => setTimeout(() => setCopied(""), 1500))
-                    }
-                  >
-                    {copied || "Export code"}
-                  </button>
-                  <span className="sr-only" role="status">{copied}</span>
-                </div>
-                <InventoryControls {...inventory} />
-              </div>
             </div>
           </div>
           {/* outside the toolbar row above, whose compact control styles would otherwise reach into the dialog */}
@@ -296,25 +299,18 @@ export function BruteEditor({
         </div>
         <InventoryPanel brute={brute} settings={inventory} />
       </section>
-
-      <HeightDivider card={card} height={height} onHeight={onHeight} />
-
-      {/* how the brute is built: level-up choices */}
-      <section className="editor-tabs panel" aria-labelledby="levelups-title">
-        <h3 id="levelups-title" className="levelups-title">
-          Level-ups
-        </h3>
-        {desc && (
-          <LevelUps
-            brute={brute}
-            desc={desc}
-            originalLevelUps={original?.levelUps ?? brute.levelUps}
-            update={update}
-          />
-        )}
-      </section>
     </>
   );
+}
+
+const VIEW_KEY = "mybrute.lab.editorView";
+function readView(): { flip: boolean; mini: boolean } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+    return { flip: v.flip === true, mini: v.mini === true };
+  } catch {
+    return { flip: false, mini: false };
+  }
 }
 
 export function FindIdButton({
@@ -489,7 +485,7 @@ export function LevelUps({
   originalLevelUps: number;
   update: (p: Partial<SpecBrute>) => void;
 }) {
-  const { option } = useNames();
+  const { option, name } = useNames();
   const avoid = new Set(brute.avoid ?? []);
   // choices for levels up to `lockLevel` are kept by the bulk buttons; 0 means nothing is locked
   const [lockLevel, setLockLevel] = useState(0);
@@ -609,7 +605,15 @@ export function LevelUps({
                           update({ choices: c });
                         }}
                       >
-                        {option(o)}
+                        {/* a reward's kind (Weapon, Super, Permanent...) is a small tag in the corner; stat boosts stay plain */}
+                        {o.t === "b" ? (
+                          <>
+                            <span className="opt-tag">{o.text.split(": ")[0]}</span>
+                            {name(o.kind, o.id)}
+                          </>
+                        ) : (
+                          option(o)
+                        )}
                       </button>
                     ))}
                   </li>
@@ -1001,56 +1005,3 @@ export function Bits({
   );
 }
 
-const MIN_HEIGHT = 180;
-
-/** Drag (or arrow keys) to set the details card's height; double-click or Home goes back to fitting the content. */
-function HeightDivider({
-  card,
-  height,
-  onHeight,
-}: {
-  card: React.RefObject<HTMLElement>;
-  height: number | null;
-  onHeight: (h: number | null) => void;
-}) {
-  const current = () =>
-    card.current?.getBoundingClientRect().height ?? MIN_HEIGHT;
-  const clamp = (h: number) =>
-    Math.round(Math.max(MIN_HEIGHT, Math.min(h, window.innerHeight * 0.85)));
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const startY = e.clientY,
-      start = current();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) =>
-      onHeight(clamp(start + ev.clientY - startY));
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = e.shiftKey ? 80 : 20;
-    if (e.key === "ArrowUp") onHeight(clamp(current() - step));
-    else if (e.key === "ArrowDown") onHeight(clamp(current() + step));
-    else if (e.key === "Home") onHeight(null);
-    else return;
-    e.preventDefault();
-  };
-  return (
-    <div
-      className="height-divider"
-      role="separator"
-      aria-orientation="horizontal"
-      tabIndex={0}
-      aria-label="Brute editor height"
-      aria-valuemin={MIN_HEIGHT}
-      aria-valuenow={height ?? undefined}
-      title="Drag to resize. Double-click to fit the content."
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-      onDoubleClick={() => onHeight(null)}
-    />
-  );
-}

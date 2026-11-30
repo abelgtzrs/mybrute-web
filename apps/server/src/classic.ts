@@ -209,6 +209,10 @@ export async function getCell(db: Db, userId: string, bruteId: string, role: str
   // the table only adds when each pick was made
   const dates = new Map((await db.query<{ idx: number; created_at: Date }>(
     "select idx, created_at from level_ups where brute_id = $1", [b.id])).rows.map((r) => [r.idx, r.created_at]));
+  // training wins since the last loss or draw (tournament fights are left out, like the record)
+  const streak = (await db.query<{ n: number }>(
+    `select count(*)::int n from fights where brute_id = $1 and offer_id is not null and result = 'win'
+       and id > coalesce((select max(id) from fights where brute_id = $1 and offer_id is not null and result <> 'win'), 0)`, [b.id])).rows[0].n;
   const levelUps = d.levels.slice(0, b.level_ups).map((l, i) => {
     const choice = choices[i];
     return { index: i, level: i + 2, choice, chosen: l.opts[choice], other: l.opts[1 - choice], at: dates.get(i) ?? null };
@@ -230,6 +234,7 @@ export async function getCell(db: Db, userId: string, bruteId: string, role: str
     pendingOptions: b.pending_level_up ? pendingOptions(b.seed_id, b.level_ups, choices) : null,
     lifetime: await lifetime(db, b.id),
     recentFights: recent,
+    winStreak: streak,
     levelUps,
     // set only when the brute is exactly at its cap; the app offers the rewind then
     capsule: max === null ? null : { maxTarget: max },
