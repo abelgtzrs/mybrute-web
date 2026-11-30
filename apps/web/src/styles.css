@@ -510,20 +510,38 @@ label.wide {
   gap: 8px;
   margin-right: auto;
 }
+/* each team: its tag with Extras under it, then the chips, then +; team 1 is mirrored */
 .toolbar .team {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "name tiles add" "extras tiles add";
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
+  row-gap: 2px;
   min-width: 0;
   position: relative;
 }
 .toolbar .team-1 {
-  flex-direction: row-reverse;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "add tiles name" "add tiles extras";
+}
+.toolbar .team > .team-name {
+  grid-area: name;
+}
+.toolbar .team > .tiles {
+  grid-area: tiles;
+}
+.toolbar .team > .extras {
+  grid-area: extras;
+  justify-self: center;
+}
+.toolbar .team > :is(.add-brute, .add-form) {
+  grid-area: add;
 }
 .toolbar .team-name {
   flex: none;
   font-size: 15px;
-  padding: 5px 8px;
+  padding: 3px 8px;
 }
 .toolbar .vs {
   font-size: 22px;
@@ -2541,11 +2559,10 @@ button.chip {
   position: relative;
   display: inline-block;
 }
+/* placed from the button's bottom-right corner in BruteEditor (position: fixed, so no column clips it) */
 .avoid-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 20;
+  position: fixed;
+  z-index: 50;
   width: min(440px, 90vw);
   max-height: 60dvh;
   overflow-y: auto;
@@ -2555,21 +2572,6 @@ button.chip {
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel);
-}
-/* desktop Lab: the Avoid button sits low in the editor column, so the popover opens upward, just above the
-   Level-ups panel and as wide as it (anchored to the panel, not the button, so it never runs past the column) */
-.workspace .editor-tabs {
-  position: relative;
-}
-.workspace .avoid-pop {
-  position: static;
-}
-.workspace .avoid-popover {
-  top: auto;
-  bottom: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  width: auto;
 }
 .avoid-actions {
   justify-content: flex-end;
@@ -2671,6 +2673,31 @@ button.chip {
 .dialog h3 {
   font: 19px var(--font-display);
   margin: 12px 0 0;
+}
+/* open a fight: who is in the pasted payload, and its name to copy */
+.payload-preview {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-panel);
+}
+.payload-preview ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.payload-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.payload-name-text {
+  flex: 1;
+  min-width: 0;
 }
 .pick-list {
   list-style: none;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import {
   bitsToB64,
   bitsToHex,
@@ -833,6 +833,27 @@ export function AvoidRewards({
   onChange: (list: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // the popover hangs from the button's bottom-right corner; fixed to the window, since the Lab columns clip overflow
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({});
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect();
+      if (!r) return;
+      const width = Math.min(440, window.innerWidth * 0.9);
+      const left = Math.max(8, Math.min(r.right, window.innerWidth - width - 8));
+      const top = r.bottom + 6;
+      setPos({ position: "fixed", top, left, width, maxHeight: Math.max(160, window.innerHeight - top - 12) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
   // edits stay in this draft until Apply; only then does the brute's avoid list (and its choices) change
   const [draft, setDraft] = useState<string[]>(avoid);
   const [query, setQuery] = useState("");
@@ -860,6 +881,7 @@ export function AvoidRewards({
       onKeyDown={(e) => e.key === "Escape" && close()}
     >
       <button
+        ref={btn}
         type="button"
         className="btn small ghost"
         aria-expanded={open}
@@ -872,6 +894,7 @@ export function AvoidRewards({
       {open && (
     <section
       className="avoid avoid-popover"
+      style={pos}
       role="dialog"
       aria-label={`${bruteName}: avoided rewards`}
     >
