@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { bitsToHex, describe, destiny, displayLevel, type BonusKind, type SpecBrute } from "@mybrute/engine";
 import { Portrait } from "../swf/Portrait";
 import { useNames } from "../ui/language";
@@ -64,6 +65,13 @@ export function Bench(props: Props) {
   );
 }
 
+/** saves of the same brute id in one group; groups keep the order of their first save */
+export function groupById(list: SavedBrute[]): SavedBrute[][] {
+  const groups = new Map<number, SavedBrute[]>();
+  for (const s of list) groups.set(s.brute.id, [...(groups.get(s.brute.id) ?? []), s]);
+  return [...groups.values()];
+}
+
 /**
  * The bench itself: sort, edit, add to a team, export, delete, import. The desktop drawer passes onDone
  * (close the drawer after picking something, and show a Close button); the mobile Bench tab doesn't.
@@ -83,16 +91,24 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
     navigator.clipboard.writeText(text).then(() => onNotify(`${what} copied.`), () => onNotify("Couldn't reach the clipboard."));
   const copyCode = (b: SpecBrute) => copy(exportBrute(b), "Brute code");
   const [sort, setSort] = useState<"date" | "level" | "id" | "name">("date");
-  const sorted = [...items].sort((a, b) =>
+  // brute ids whose other saves are shown
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (id: number) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const groups = groupById([...items].sort((a, b) =>
     sort === "date" ? b.savedAt.localeCompare(a.savedAt) // newest first
     : sort === "level" ? b.brute.levelUps - a.brute.levelUps // highest first
     : sort === "id" ? a.brute.id - b.brute.id
-    : a.brute.name.localeCompare(b.brute.name));
-  const copyAll = () => copy(exportBrutes(sorted.map((s) => s.brute)), `${items.length} brute codes`);
+    : a.brute.name.localeCompare(b.brute.name)));
+  const copyAll = () => copy(exportBrutes(groups.flat().map((s) => s.brute)), `${items.length} brute codes`);
   return (
     <section className="bench dialog-body">
       <div className="row bench-head">
         <h2 id="bench-title">Bench</h2>
+        <Link to="/lab/bench" className="btn small ghost" title="View, sort and file saves into collections">Bench page</Link>
         {items.length > 1 && (
           <button type="button" className="btn small ghost" title="Copy every saved brute's code, one per line" onClick={copyAll}>Export all</button>
         )}
@@ -114,27 +130,37 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
         <p className="muted">Save a brute from the editor to keep it here. You can put saved brutes back into any fight.</p>
       ) : (
         <ul className="bench-list">
-          {sorted.map((s) => {
-            const inFight = takenIds.includes(s.brute.id);
-            return (
-              <li key={s.key} className={"bench-item" + (editing === s.key ? " editing" : "")}>
-                <Portrait gfx={s.brute.gfx} name={s.brute.name} className="bench-portrait" />
-                <div className="bench-text">
-                  <strong title={s.label}><span>{s.brute.name}</span> <span className="muted">Lv {displayLevel(s.brute.levelUps)}</span></strong>
-                  <BenchStats brute={s.brute} />
-                </div>
-                <div className="row">
-                  <button type="button" className="btn small" aria-pressed={editing === s.key} onClick={() => { onEdit(s); close(); }}>Edit</button>
-                  {inFight ? (
-                    <button type="button" className="btn small" title="Replace the brute with this id in the current fight" onClick={() => { onUse(s.brute, null); close(); }}>Apply</button>
-                  ) : ([0, 1] as const).map((t) => (
-                    <button key={t} type="button" className={`btn small team-${t}`} aria-label={`Add ${s.label} to team ${t}`} onClick={() => { onUse(s.brute, t); close(); }}>+ Team {t}</button>
-                  ))}
-                  <button type="button" className="btn small ghost" aria-label={`Copy code for ${s.label}`} onClick={() => copyCode(s.brute)}>Export</button>
-                  <button type="button" className="btn small ghost" aria-label={`Delete ${s.label}`} onClick={() => onDelete(s.key)}>Delete</button>
-                </div>
-              </li>
-            );
+          {groups.flatMap((group) => {
+            const id = group[0].brute.id;
+            const open = expanded.has(id);
+            // the group's first save stands for it; the rest show only when expanded
+            return (open ? group : group.slice(0, 1)).map((s, i) => {
+              const inFight = takenIds.includes(s.brute.id);
+              return (
+                <li key={s.key} className={"bench-item" + (i > 0 ? " bench-sub" : "") + (editing === s.key ? " editing" : "")}>
+                  <Portrait gfx={s.brute.gfx} name={s.brute.name} className="bench-portrait" still />
+                  <div className="bench-text">
+                    <strong title={s.label}><span>{s.brute.name}</span> <span className="muted">Lv {displayLevel(s.brute.levelUps)}</span></strong>
+                    <BenchStats brute={s.brute} />
+                  </div>
+                  <div className="row">
+                    <button type="button" className="btn small" aria-pressed={editing === s.key} onClick={() => { onEdit(s); close(); }}>Edit</button>
+                    {inFight ? (
+                      <button type="button" className="btn small" title="Replace the brute with this id in the current fight" onClick={() => { onUse(s.brute, null); close(); }}>Apply</button>
+                    ) : ([0, 1] as const).map((t) => (
+                      <button key={t} type="button" className={`btn small team-${t}`} aria-label={`Add ${s.label} to team ${t}`} onClick={() => { onUse(s.brute, t); close(); }}>+ Team {t}</button>
+                    ))}
+                    <button type="button" className="btn small ghost" aria-label={`Copy code for ${s.label}`} onClick={() => copyCode(s.brute)}>Export</button>
+                    <button type="button" className="btn small ghost" aria-label={`Delete ${s.label}`} onClick={() => onDelete(s.key)}>Delete</button>
+                    {i === 0 && group.length > 1 && (
+                      <button type="button" className="btn small ghost bench-expand" aria-expanded={open} onClick={() => toggle(id)}>
+                        {open ? "Hide other saves" : `+${group.length - 1} more`}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            });
           })}
         </ul>
       )}
@@ -150,7 +176,7 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
   );
 }
 
-function BenchStats({ brute }: { brute: SpecBrute }) {
+export function BenchStats({ brute }: { brute: SpecBrute }) {
   const { name } = useNames();
   let fin;
   let fate;

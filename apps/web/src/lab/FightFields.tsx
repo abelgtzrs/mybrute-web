@@ -1,10 +1,11 @@
-// The fight-wide settings (seed, arena, language, theme). The desktop toolbar and the mobile settings sheet both show these.
-import { INVENTORY_LANGS, randomSeed } from "@mybrute/engine";
+// The fight-wide settings (seed, arena, theme; the language is the site's, picked next to the username). The desktop toolbar and the mobile settings sheet both show these.
+import { arenaRank, randomSeed, rankArena } from "@mybrute/engine";
 import { CommitInput, parseIntStrict } from "../ui/CommitInput";
 import { THEMES, type Lab, type Theme } from "./useLab";
 
-/** Arena ids offered in the Arena dropdown. */
-const ARENA_IDS = Array.from({ length: 10 }, (_, i) => i);
+/** Arena ids offered in the Arena dropdown: client.swf's own 0-2, then one per rank (12 ranks). */
+const ARENA_IDS = [0, 1, 2, ...Array.from({ length: 12 }, (_, r) => rankArena(r))];
+const arenaLabel = (id: number) => (arenaRank(id) === null ? String(id) : `${id} (rank ${arenaRank(id)})`);
 
 export function FightFields({ lab }: { lab: Lab }) {
   const { spec, dispatch, theme, pickTheme } = lab;
@@ -30,17 +31,9 @@ export function FightFields({ lab }: { lab: Lab }) {
       <label>
         Arena
         <select value={spec.arena} onChange={(e) => dispatch({ type: "setFight", patch: { arena: Number(e.target.value) } })}>
-          {/* shortcut: arena ids 0-9 are a guess, the repo does not list them; a loaded id outside this range is kept in the list */}
+          {/* a loaded id outside this list is kept in it */}
           {[...new Set([spec.arena, ...ARENA_IDS])].sort((a, b) => a - b).map((id) => (
-            <option key={id} value={id}>{id}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Language
-        <select value={spec.lang} onChange={(e) => dispatch({ type: "setFight", patch: { lang: e.target.value } })}>
-          {[...new Set([spec.lang, ...INVENTORY_LANGS])].map((l) => (
-            <option key={l}>{l}</option>
+            <option key={id} value={id}>{arenaLabel(id)}</option>
           ))}
         </select>
       </label>

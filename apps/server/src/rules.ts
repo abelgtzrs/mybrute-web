@@ -66,7 +66,15 @@ export function isWaiting(xp: number, displayLevel: number, cap: number): boolea
   return displayLevel < cap && xp >= requiredXp(displayLevel);
 }
 
-/** Everything the app shows about a brute's rank. cap is null for admin brutes (no limit). */
+/** Where a rank up leads: the next division (titles + 1), or division 0 of the next rank from the top division.
+ *  The top rank (titlesNeeded null) keeps counting divisions. */
+export function nextStep(rank: number, titles: number): { rank: number; titles: number } {
+  const needed = RANKS[rank].titlesNeeded;
+  return needed !== null && titles + 1 >= needed ? { rank: rank + 1, titles: 0 } : { rank, titles: titles + 1 };
+}
+
+/** Everything the app shows about a brute's rank. cap is null for admin brutes (no limit).
+ *  division is the title count (0 = I); next is where a rank up leads. */
 export function rankInfo(rank: number, rankTitles: number, adminBrute: boolean): {
   rank: number;
   name: string;
@@ -74,8 +82,11 @@ export function rankInfo(rank: number, rankTitles: number, adminBrute: boolean):
   titlesNeeded: number | null;
   cap: number | null;
   bracketSize: number;
+  division: number;
+  next: { name: string; division: number };
 } {
   const row = RANKS[rank];
+  const n = nextStep(rank, rankTitles);
   return {
     rank,
     name: row.name,
@@ -83,6 +94,8 @@ export function rankInfo(rank: number, rankTitles: number, adminBrute: boolean):
     titlesNeeded: row.titlesNeeded,
     cap: adminBrute ? null : row.cap,
     bracketSize: bracketSize(rankTitles),
+    division: rankTitles,
+    next: { name: RANKS[n.rank].name, division: n.titles },
   };
 }
 

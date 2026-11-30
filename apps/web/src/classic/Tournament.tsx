@@ -8,6 +8,8 @@ import { SwfPlayer } from "../swf/SwfPlayer";
 import { useApi } from "../useApi";
 import { ResultBadge } from "./FightRow";
 import { AdminBruteLabel, RankIcon } from "./Rank";
+import { rankLabel } from "./roman";
+import { RankUpAnimation } from "./RankUpAnimation";
 
 /** The original bracket SWF. Clicking VS opens .../watch/<round>, which sends the player to that round's fight. */
 function BracketSwf({ t, bracket, brutePath }: { t: TournamentView; bracket: NonNullable<TournamentView["bracket"]>; brutePath: string }) {
@@ -43,12 +45,33 @@ export function TournamentPage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  // set while the new-rank animation plays; its end opens the cell
+  const [animation, setAnimation] = useState<{ gfx: string; fromRank: number; label: string } | null>(null);
   const { data, error, setData } = useApi(() => api.bruteTournament(id, tid), [id, tid]);
   const cell = useApi(() => api.cell(id), [id]);
 
   if (error) return <div className="page"><p className="page-status error" role="alert">{error.message} <Link to={`/brutes/${id}`}>Back to the cell</Link></p></div>;
   if (!data) return <div className="page"><p className="page-status">Loading the tournament…</p></div>;
   const t = data.tournament;
+
+  // Rank up: the brute moves up, and the cell greets the new rank once (the note lives in navigation state)
+  async function rankUp() {
+    setBusy(true); setFailure("");
+    try {
+      const before = cell.data?.brute;
+      const r = await api.acceptRankUp(id);
+      const label = rankLabel(r.rank);
+      // division 0 after a rank up means a new rank (a division up never lands on 0); only that animates for now
+      if (before && r.rank.division === 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setAnimation({ gfx: before.gfx, fromRank: before.rank.rank, label });
+      } else {
+        navigate(`/brutes/${id}`, { state: { rankedUp: label } });
+      }
+    } catch (e) {
+      setFailure((e as Error).message);
+      setBusy(false);
+    }
+  }
 
   // Opening a round is what creates its fight, so Watch opens one and Skip opens them all.
   async function open(all: boolean) {
@@ -67,6 +90,7 @@ export function TournamentPage() {
 
   return (
     <div className="page history tournament">
+      {animation && <RankUpAnimation gfx={animation.gfx} fromRank={animation.fromRank} onDone={() => navigate(`/brutes/${id}`, { state: { rankedUp: animation.label } })} />}
       <header className="page-head">
         <div>
           <h1>Tournament, {t.day}</h1>
@@ -76,7 +100,13 @@ export function TournamentPage() {
       </header>
       <section className="panel history-panel">
         {failure && <p className="field-error" role="alert">{failure}</p>}
-        {t.placing && <p className="fight-verdict">{t.placing}</p>}
+        {cell.data && cell.data.rankUpTournamentId === t.id ? (
+          <div className="rank-up-offer">
+            <p className="fight-verdict win">Champion!</p>
+            <p>Advance to <strong>{rankLabel(cell.data.brute.rank.next)}</strong></p>
+            <button type="button" className="btn play gold" disabled={busy} onClick={rankUp}>Rank up</button>
+          </div>
+        ) : t.placing && <p className="fight-verdict">{t.placing}</p>}
         {t.bracket && <BracketSwf t={t} bracket={t.bracket} brutePath={`/brutes/${id}`} />}
         {t.rounds.length > 0 && (
           <ul className="fight-list">

@@ -6,7 +6,8 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 
 export interface SavedPayload { key: string; label: string; params: string; savedAt: string }
-export interface SavedBrute { key: string; label: string; brute: SpecBrute; savedAt: string }
+/** collections: the bench collections the player filed this save under (any number) */
+export interface SavedBrute { key: string; label: string; brute: SpecBrute; collections: string[]; savedAt: string }
 
 export interface LabStore {
   /** where saves go, for messages */
@@ -15,7 +16,8 @@ export interface LabStore {
   savePayload(label: string, params: string): Promise<SavedPayload>;
   deletePayload(key: string): Promise<void>;
   listBrutes(): Promise<SavedBrute[]>;
-  saveBrute(label: string, brute: SpecBrute): Promise<SavedBrute>;
+  saveBrute(label: string, brute: SpecBrute, collections?: string[]): Promise<SavedBrute>;
+  setCollections(key: string, collections: string[]): Promise<void>;
   deleteBrute(key: string): Promise<void>;
 }
 
@@ -40,12 +42,14 @@ export const browserLabStore: LabStore = {
     return item;
   },
   deletePayload: async (key) => write(PAYLOADS, read<SavedPayload>(PAYLOADS).filter((p) => p.key !== key)),
-  listBrutes: async () => read<SavedBrute>(BRUTES),
-  async saveBrute(label, brute) {
-    const item = { key: newKey(), label, brute: structuredClone(brute), savedAt: new Date().toISOString() };
+  // saves from before collections have none
+  listBrutes: async () => read<SavedBrute>(BRUTES).map((b) => ({ ...b, collections: b.collections ?? [] })),
+  async saveBrute(label, brute, collections = []) {
+    const item = { key: newKey(), label, brute: structuredClone(brute), collections, savedAt: new Date().toISOString() };
     write(BRUTES, [item, ...read<SavedBrute>(BRUTES)]);
     return item;
   },
+  setCollections: async (key, collections) => write(BRUTES, read<SavedBrute>(BRUTES).map((b) => (b.key === key ? { ...b, collections } : b))),
   deleteBrute: async (key) => write(BRUTES, read<SavedBrute>(BRUTES).filter((b) => b.key !== key)),
 };
 
@@ -55,7 +59,8 @@ export const accountLabStore: LabStore = {
   savePayload: async (label, params) => (await api.saveLabPayload(label, params)).item,
   deletePayload: async (key) => { await api.deleteLabPayload(key); },
   listBrutes: async () => (await api.labBrutes()).items,
-  saveBrute: async (label, brute) => (await api.saveLabBrute(label, brute)).item,
+  saveBrute: async (label, brute, collections = []) => (await api.saveLabBrute(label, brute, collections)).item,
+  setCollections: async (key, collections) => { await api.setLabBruteCollections(key, collections); },
   deleteBrute: async (key) => { await api.deleteLabBrute(key); },
 };
 

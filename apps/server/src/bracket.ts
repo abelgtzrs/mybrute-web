@@ -1,6 +1,6 @@
 // Pure single-elimination bracket: no database, so it is easy to test. The caller supplies the randomness.
 import {
-  bitsToHex, extractStats, hexToChoices, randomGfx, runFight,
+  bitsToHex, extractStats, hexToChoices, randomGfx, rankArena, runFight, withArmorGfx,
   type Choice, type FighterStats, type FightSpec,
 } from "@mybrute/engine";
 import { RANKS } from "./rules";
@@ -12,7 +12,6 @@ export interface BracketRound {
   playerStats: FighterStats; opponentStats: FighterStats;
 }
 
-const ARENA = 2; // the arena every historical payload uses
 const SEED_LIMIT = 2 ** 30;
 const MAX_TRIES = 20;
 
@@ -38,7 +37,7 @@ function makeNpcs(snapshot: Snapshot, rank: number, count: number, rand: (n: num
     used.add(seedId);
     const levelUps = npcMin + rand(npcMax - npcMin + 1) - 1; // display level = levelUps + 1
     const choices = Array.from({ length: levelUps }, () => rand(2) as Choice);
-    return { seedId, name: String(seedId), gfx: randomGfx(rand), levelUps, bits: bitsToHex(choices, levelUps) };
+    return { seedId, name: String(seedId), gfx: withArmorGfx(randomGfx(rand), seedId, levelUps, choices), levelUps, bits: bitsToHex(choices, levelUps) };
   });
 }
 
@@ -70,7 +69,7 @@ export function simulateBracket(snapshot: Snapshot, rank: number, size: number, 
       const [ia, ib] = alive[i + 1] === bruteSlot ? [alive[i + 1], alive[i]] : [alive[i], alive[i + 1]];
       const [a, b] = [slots[ia], slots[ib]];
       const { spec, win, events, stats } = decideFight({
-        seed: rand(SEED_LIMIT), arena: ARENA, lang: "en", p0: null, p1: null,
+        seed: rand(SEED_LIMIT), arena: rankArena(rank), lang: "en", p0: null, p1: null,
         brutes: [fighter(a, 0), fighter(b, 1)],
       });
       next.push(win === 0 ? ia : ib);

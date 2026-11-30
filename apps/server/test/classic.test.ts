@@ -127,6 +127,19 @@ describe("fights", () => {
     expect(cell.brute.record.fights).toBe(4);
     expect(cell.lifetime.fights).toBe(4);
   });
+
+  it("counts the win streak: training wins since the last non-win", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 60);
+    for (const o of (await opponents(p, b.id)).slice(0, 4)) await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: o.offerId });
+    const results = (await h.db.query<{ result: string }>("select result from fights where brute_id = $1 order by id desc", [b.id])).rows.map((r) => r.result);
+    const expected = results.findIndex((r) => r !== "win");
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.winStreak).toBe(expected === -1 ? results.length : expected);
+    await h.db.query("update fights set result = 'win' where brute_id = $1", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.winStreak).toBe(4);
+    await h.db.query("update fights set result = 'loss' where id = (select max(id) from fights where brute_id = $1)", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.winStreak).toBe(0);
+  });
 });
 
 describe("level-ups", () => {
@@ -208,6 +221,20 @@ describe("lab saves", () => {
     expect((await p.call("GET", "/api/lab/brutes")).body.items).toHaveLength(1);
     expect((await h.db.query("select level_ups from brutes")).rows[0].level_ups).toBe(0);
   });
+
+  it("files bench saves in any number of collections", async () => {
+    const { p } = await setup();
+    const bob = await Player.register(h.app, "bob");
+    await h.db.query("update users set role = 'admin' where username in ('alice', 'bob')");
+    const brute = { name: "Hero", id: 18327968, team: 0, levelUps: 0, gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0", choices: [] };
+    expect((await p.call("POST", "/api/lab/brutes", { label: "Plain", brute })).body.item.collections).toEqual([]);
+    const saved = (await p.call("POST", "/api/lab/brutes", { label: "A", brute, collections: [" Tanks ", "Tanks", "", "Axes"] })).body.item;
+    expect(saved.collections).toEqual(["Tanks", "Axes"]);
+    expect((await p.call("PUT", `/api/lab/brutes/${saved.key}/collections`, { collections: ["Axes"] })).status).toBe(200);
+    expect((await p.call("GET", "/api/lab/brutes")).body.items.find((i: { key: string }) => i.key === saved.key).collections).toEqual(["Axes"]);
+    expect((await bob.call("PUT", `/api/lab/brutes/${saved.key}/collections`, { collections: ["Mine"] })).status).toBe(404);
+    expect((await p.call("PUT", `/api/lab/brutes/${saved.key}/collections`, { collections: "Axes" })).status).toBe(400);
+  });
 });
 
 describe("importing a Lab brute", () => {
@@ -222,6 +249,10 @@ describe("importing a Lab brute", () => {
     const row = await bruteRow(r.body.brute.id);
     expect(row.level_ups).toBe(3);
     expect(hexToChoices(row.bits, 3)).toEqual([1, 0, 1]);
+    // no level_ups rows were written, yet the cell rebuilds all three picks from the choices
+    const cell = (await p.call("GET", `/api/brutes/${r.body.brute.id}`)).body;
+    expect(cell.levelUps.map((l: { level: number; choice: number; at: unknown }) => [l.level, l.choice, l.at])).toEqual([[2, 1, null], [3, 0, null], [4, 1, null]]);
+    expect(cell.levelUps[1].chosen).toEqual(pendingOptions(brute.seedId, 1, [1])[0]);
     expect((await p.call("POST", "/api/brutes", { ...brute, name: "Too high", levelUps: 4 })).status).toBe(400);
     expect((await p.call("POST", "/api/brutes", { ...brute, name: "Short", choices: [1] })).status).toBe(400);
   });
@@ -230,7 +261,8 @@ describe("importing a Lab brute", () => {
 void pendingOptions; void hexToChoices;
 
 describe("appearance", () => {
-  const newLook = "1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16";
+  // a level-1 brute has no armor, so the armor slot (second field) is saved as 0 whatever is sent
+  const newLook = "1;0;3;4;5;6;7;8;9;10;11;12;13;14;15;16";
   it("lets a player change the appearance once, then refuses", async () => {
     const { p, b } = await setup();
     const first = await p.call("PUT", `/api/brutes/${b.id}/appearance`, { gfx: newLook });

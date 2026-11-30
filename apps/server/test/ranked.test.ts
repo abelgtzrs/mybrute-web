@@ -71,14 +71,18 @@ describe("entering", () => {
     const old = (await enter(p, b.id)).body.tournament;
     await h.db.query("update classic_tournaments set day = day - 1 where id = $1", [old.id]);
 
-    const fresh = await enter(p, b.id);
-    expect(fresh.status).toBe(200);
+    // entering opens (and pays) yesterday's rounds first; that win leaves a rank up waiting, so this entry is refused
+    expect((await enter(p, b.id)).body.error).toBe("rank_up_pending");
     const oldRow = (await h.db.query("select rounds_opened from classic_tournaments where id = $1", [old.id])).rows[0];
     expect(oldRow.rounds_opened).toBe(4);
     expect(await tournamentFights()).toBe(4);
     const row = await bruteRow(b.id);
-    expect([row.xp, row.rank_titles]).toEqual([13, 1]);
-    // the new tournament uses the title the old one paid
+    expect([row.xp, row.rank_titles, row.rank_up_pending]).toEqual([13, 0, true]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.rankUpTournamentId).toBe(old.id);
+    expect((await p.call("POST", `/api/brutes/${b.id}/rank-up`)).status).toBe(200);
+    const fresh = await enter(p, b.id);
+    expect(fresh.status).toBe(200);
+    // the new tournament uses the division the rank up gave
     expect(fresh.body.tournament.size).toBe(32);
     expect(fresh.body.tournament.roundsOpened).toBe(0);
   });
@@ -131,7 +135,7 @@ describe("hiding and opening", () => {
     expect(rest.body.fightIds).toHaveLength(3);
     expect(rest.body.tournament).toMatchObject({ finished: true, champion: true, roundsOpened: 4, next: null });
     const row = await bruteRow(b.id);
-    expect([row.xp, row.rank_titles]).toEqual([13, 1]);
+    expect([row.xp, row.rank_titles, row.rank_up_pending]).toEqual([13, 0, true]);
     expect((await list(p, b.id)).items[0].placing).toBe("Champion");
     expect(rest.body.tournament.placing).toBe("Champion"); // the view and the list share one wording
 
@@ -192,17 +196,41 @@ describe("hiding and opening", () => {
 });
 
 describe("rewards", () => {
-  it("third title ranks up and resets the bracket to 16", async () => {
+  it("a won final waits for Rank up; it moves up one division", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, SURE_WIN);
+    const t = (await enter(p, b.id)).body.tournament;
+    await open(p, b.id, t.id, { all: true });
+    let row = await bruteRow(b.id);
+    expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([0, 0, true]);
+    const cell = (await p.call("GET", `/api/brutes/${b.id}`)).body;
+    expect(cell.rankUpTournamentId).toBe(t.id);
+    expect(cell.brute.rank.next).toEqual({ name: "Padawan", division: 1 });
+    // no tournament until the rank up is accepted
+    await h.db.query("update classic_tournaments set day = day - 1 where id = $1", [t.id]);
+    expect((await enter(p, b.id)).body.error).toBe("rank_up_pending");
+    const r = await p.call("POST", `/api/brutes/${b.id}/rank-up`);
+    expect(r.body.rank).toEqual({ name: "Padawan", division: 1 });
+    row = await bruteRow(b.id);
+    expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([0, 1, false]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.rankUpTournamentId).toBeNull();
+    expect((await p.call("POST", `/api/brutes/${b.id}/rank-up`)).body.error).toBe("no_rank_up");
+  });
+
+  it("Rank up from the top division moves to the next rank's division I", async () => {
     const { p, b } = await setup();
     await raise(b.id, SURE_WIN);
     await h.db.query("update brutes set rank_titles = 2 where id = $1", [b.id]);
     const t = (await enter(p, b.id)).body.tournament;
     expect([t.size, t.totalRounds]).toEqual([64, 6]);
     await open(p, b.id, t.id, { all: true });
+    expect((await bruteRow(b.id)).xp).toBe(6 * 2 + 15);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.rank.next).toEqual({ name: "Finger Flicker", division: 0 });
+    const r = await p.call("POST", `/api/brutes/${b.id}/rank-up`);
+    expect(r.body.rank).toEqual({ name: "Finger Flicker", division: 0 });
     const row = await bruteRow(b.id);
-    expect([row.rank, row.rank_titles, row.xp]).toEqual([1, 0, 6 * 2 + 15]);
-    const cell = (await p.call("GET", `/api/brutes/${b.id}`)).body;
-    expect(cell.brute.rank.bracketSize).toBe(16);
+    expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([1, 0, false]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.rank.bracketSize).toBe(16);
   });
 
   it("rank 11 keeps counting titles and pays at most 25", async () => {
@@ -212,8 +240,12 @@ describe("rewards", () => {
     const t = (await enter(p, b.id)).body.tournament;
     expect(t.size).toBe(256);
     await open(p, b.id, t.id, { all: true });
-    const row = await bruteRow(b.id);
-    expect([row.rank, row.rank_titles, row.xp]).toEqual([11, 8, 8 * 2 + 25]);
+    let row = await bruteRow(b.id);
+    expect([row.rank, row.rank_titles, row.rank_up_pending, row.xp]).toEqual([11, 7, true, 8 * 2 + 25]);
+    const r = await p.call("POST", `/api/brutes/${b.id}/rank-up`);
+    expect(r.body.rank).toEqual({ name: "Brutal Legend", division: 8 });
+    row = await bruteRow(b.id);
+    expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([11, 8, false]);
   });
 
   it("a knocked-out brute keeps XP for its wins and gains no title", async () => {

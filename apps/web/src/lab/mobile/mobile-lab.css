@@ -143,7 +143,7 @@
 }
 /* the fixed block: at most 45% of the screen; the inventory is sized to fit inside it */
 .mbrute-fixed {
-  --inv-w: min(42cqw, calc((45dvh - 96px) * 330 / 505));
+  --inv-w: min(42cqw, calc((45dvh - 96px) * 330 / 600));
   flex: none;
   max-height: 45dvh;
   display: grid;
@@ -251,14 +251,14 @@
   flex-direction: column;
   gap: 4px;
 }
-/* the inventory SWF is 330x600 with empty space at the bottom: show its top 330x505 (as the opponent cards do) */
+/* the inventory SWF is 330x600; show all of it (the pets row of high-level brutes reaches the bottom) */
 .mlab .mbrute-inv .editor-inventory {
   display: block;
   flex: none;
   contain: none;
   width: 100%;
   height: auto;
-  aspect-ratio: 330 / 505;
+  aspect-ratio: 330 / 600;
   overflow: hidden;
   border: 0;
   padding: 0;
@@ -486,7 +486,7 @@
 .mbrute.pinned .mbrute-fixed {
   --fixed-h: 30dvh;
   max-height: var(--fixed-h);
-  --inv-w: min(40cqw, calc((var(--fixed-h) - 20px) * 330 / 505));
+  --inv-w: min(40cqw, calc((var(--fixed-h) - 20px) * 330 / 600));
 }
 
 .mpin-actions {

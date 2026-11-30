@@ -7,6 +7,7 @@
     "postinstall": "node scripts/copy-ruffle.mjs",
     "dev": "node scripts/copy-ruffle.mjs && vite",
     "build": "node scripts/copy-ruffle.mjs && tsc --noEmit && vite build && node scripts/compress-dist.mjs",
+    "build:static": "node scripts/copy-ruffle.mjs && tsc --noEmit && vite build --mode static",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

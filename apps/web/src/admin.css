@@ -116,3 +116,12 @@
   .page.admin .page-head h1 { font-size: 26px; }
   .admin-tabs { gap: 2px 12px; font-size: 14px; }
 }
+
+/* the admin drawer on the cell page (admins only), pinned to the bottom-right corner */
+.admin-fab { position: fixed; right: 18px; bottom: 18px; z-index: 40; box-shadow: var(--shadow-panel); }
+.admin-drawer { position: fixed; right: 18px; bottom: 70px; z-index: 40; width: min(400px, calc(100vw - 36px)); max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 699px) {
+  /* clear the cell's tab bar along the bottom */
+  .admin-fab { bottom: 76px; }
+  .admin-drawer { bottom: 128px; max-height: calc(100dvh - 200px); }
+}

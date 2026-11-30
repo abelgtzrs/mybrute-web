@@ -1,6 +1,7 @@
-import { useId } from "react";
-import { GFX_COLOURS, GFX_FIELD_OPTIONS, gfxParts, gfxString, isValidGfx } from "@mybrute/engine";
+import { useId, type ReactNode } from "react";
+import { GFX_COLOURS, GFX_FIELD_OPTIONS, gfxParts, gfxString, isValidGfx, randomizeGfx } from "@mybrute/engine";
 import { CommitInput } from "../ui/CommitInput";
+import { LockButton, useGfxLocks } from "../ui/GfxEditor";
 
 /**
  * The Lab's appearance editor (desktop Appearance dialog and mobile Lab). Same fields and values as the GfxEditor used
@@ -26,6 +27,8 @@ export function LookEditor({ gfx, onChange }: { gfx: string; onChange: (gfx: str
     p[i] = v;
     onChange(gfxString(p));
   };
+  const [locked, toggle] = useGfxLocks();
+  const lock = (i: number, label: string) => <LockButton label={label} locked={locked.has(i)} onToggle={() => toggle(i)} />;
   const female = parts[BODY] === 1;
   // the bottoms option means the opposite length on each body
   const bottoms = female ? ["Long", "Short"] : ["Short", "Long"];
@@ -34,29 +37,25 @@ export function LookEditor({ gfx, onChange }: { gfx: string; onChange: (gfx: str
       <button
         type="button"
         className="btn small"
-        onClick={() => {
-          const p = parts.slice();
-          for (const [i, , opts] of GFX_FIELD_OPTIONS) if (i >= 2) p[i] = Math.floor(Math.random() * opts.length);
-          onChange(gfxString(p));
-        }}
+        onClick={() => onChange(randomizeGfx(gfx, locked))}
       >
         Randomize look
       </button>
       <div className="mlook-switches">
         <Switch label="Body" options={["Male", "Female"]} value={parts[BODY]} onPick={(v) => set(BODY, v)} />
         <Switch label="Armor" options={["None", "Armor"]} value={parts[ARMOR]} onPick={(v) => set(ARMOR, v)} />
-        <Switch label="T-shirt" options={["No", "Yes"]} value={parts[TSHIRT]} onPick={(v) => set(TSHIRT, v)} dim={female} />
-        <Switch label="Bottoms" options={bottoms} value={parts[BOTTOMS]} onPick={(v) => set(BOTTOMS, v)} />
+        <Switch label="T-shirt" options={["No", "Yes"]} value={parts[TSHIRT]} onPick={(v) => set(TSHIRT, v)} dim={female} lock={lock(TSHIRT, "T-shirt")} />
+        <Switch label="Bottoms" options={bottoms} value={parts[BOTTOMS]} onPick={(v) => set(BOTTOMS, v)} lock={lock(BOTTOMS, "Bottoms")} />
       </div>
       {GROUPS.map(([title, fields]) => (
         <fieldset key={title} className="mlook-group">
           <legend>{title}</legend>
           {fields.map((i) => (
-            <Stepper key={i} index={i} value={parts[i]} onPick={(v) => set(i, v)} dim={female && MALE_ONLY.has(i)} />
+            <Stepper key={i} index={i} value={parts[i]} onPick={(v) => set(i, v)} dim={female && MALE_ONLY.has(i)} lock={lock(i, field(i)[1])} />
           ))}
         </fieldset>
       ))}
-      <p className="hint">Dimmed parts only show on the male body. In fights, the Armor slot shows the brute's armor instead.</p>
+      <p className="hint">Lock a part to keep it when randomizing. Dimmed parts only show on the male body. In fights, the Armor slot shows the brute's armor instead.</p>
       <label className="mlook-raw">
         Appearance string
         <CommitInput
@@ -73,11 +72,11 @@ export function LookEditor({ gfx, onChange }: { gfx: string; onChange: (gfx: str
   );
 }
 
-function Switch({ label, options, value, onPick, dim }: { label: string; options: string[]; value: number; onPick: (v: number) => void; dim?: boolean }) {
+function Switch({ label, options, value, onPick, dim, lock }: { label: string; options: string[]; value: number; onPick: (v: number) => void; dim?: boolean; lock?: ReactNode }) {
   const name = useId();
   return (
     <fieldset className={"team-switch mlook-switch" + (dim ? " dim" : "")}>
-      <legend>{label}</legend>
+      <legend>{label}{lock}</legend>
       {options.map((o, v) => (
         <label key={v} className="seg">
           <input type="radio" name={name} checked={value === v} onChange={() => onPick(v)} />
@@ -89,7 +88,7 @@ function Switch({ label, options, value, onPick, dim }: { label: string; options
 }
 
 /** ‹ value › : the arrows step through the options and wrap round; the value itself is a dropdown to jump straight to one. */
-function Stepper({ index, value, onPick, dim }: { index: number; value: number; onPick: (v: number) => void; dim?: boolean }) {
+function Stepper({ index, value, onPick, dim, lock }: { index: number; value: number; onPick: (v: number) => void; dim?: boolean; lock: ReactNode }) {
   const [, label, opts] = field(index);
   const min = index >= GFX_COLOURS ? -1 : 0;
   const max = opts.length - 1;
@@ -101,7 +100,10 @@ function Stepper({ index, value, onPick, dim }: { index: number; value: number; 
   const id = useId();
   return (
     <div className={"mlook-step" + (dim ? " dim" : "")}>
-      <label htmlFor={id}>{shortLabel(label)}</label>
+      <div className="gfx-head">
+        <label htmlFor={id}>{shortLabel(label)}</label>
+        {lock}
+      </div>
       <div className="mlook-step-row">
         <button type="button" className="btn ghost" aria-label={`Previous ${label}`} onClick={() => step(-1)}>‹</button>
         <select id={id} value={value} onChange={(e) => onPick(Number(e.target.value))}>

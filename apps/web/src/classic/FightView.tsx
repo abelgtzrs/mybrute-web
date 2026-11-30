@@ -1,11 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { buildParams, type FighterStats } from "@mybrute/engine";
+import { arenaRank, buildParams, describe, runFight, type FighterStats, type SpecBrute } from "@mybrute/engine";
 import { admin as adminApi, api } from "../api";
 import { swfUrl } from "../swf/ruffle";
-import { SwfPlayer } from "../swf/SwfPlayer";
+import { FightSwf } from "../swf/FightSwf";
 import { useSwfEnd } from "../swf/useSwfEnd";
 import { FightPips, XpBar } from "../ui/BruteKit";
+import { Portrait } from "../swf/Portrait";
+import { InventoryPanel } from "../ui/InventoryPanel";
+import { useNames } from "../ui/language";
+import { Achievements, ActionLog } from "../lab/ArenaPanel";
 import { useApi } from "../useApi";
 
 /**
@@ -39,24 +43,72 @@ export function FightPage({ admin = false }: { admin?: boolean }) {
         </div>
         <Link to={back} className="btn ghost light">{admin ? "Back to the brute" : tour ? "Back to the tournament" : "Back to the cell"}</Link>
       </header>
-      <div className="fight-layout">
-        <div className="fight-stage-wrap">
+      <div className="fight-layout" style={rankBackdrop(f.spec.arena)}>
+        <FighterSide brute={f.spec.brutes[0]} team={0} />
+        <div className="fight-center">
           <div className="fight-stage">
-            <SwfPlayer key={take} swf="client.swf" params={params} label="Fight playback" allowScript className="fight-swf" />
+            <FightSwf key={take} params={params} label="Fight playback" />
           </div>
+          <section className="panel fight-details" aria-live="polite">
+            {!revealed ? (
+              <div className="fight-waiting">
+                <p>The fight is on. The result appears when it ends.</p>
+                <button type="button" className="btn ghost" onClick={() => setRevealed(true)}>Skip to the result</button>
+              </div>
+            ) : (
+              <FightDetails data={data} admin={admin} onReplay={() => { setRevealed(false); setTake((t) => t + 1); }} />
+            )}
+          </section>
         </div>
-        <aside className="panel fight-side" aria-live="polite">
-          {!revealed ? (
-            <div className="fight-waiting">
-              <p>The fight is on. The result appears when it ends.</p>
-              <button type="button" className="btn ghost" onClick={() => setRevealed(true)}>Skip to the result</button>
-            </div>
-          ) : (
-            <FightResultPanel data={data} admin={admin} onReplay={() => { setRevealed(false); setTake((t) => t + 1); }} />
-          )}
-        </aside>
+        <FighterSide brute={f.spec.brutes[1]} team={1} />
       </div>
     </div>
+  );
+}
+
+/** Rank arenas (3+) have an image; it sits dimmed behind the whole fight. Older arenas keep the plain backdrop. */
+function rankBackdrop(arena: number) {
+  const rank = arenaRank(arena);
+  return rank === null ? undefined : { backgroundImage: `linear-gradient(rgb(20 12 6 / 0.72), rgb(20 12 6 / 0.88)), url(/arenas/rank-${rank}.png)` };
+}
+
+/** One fighter beside the stage: full body, then the original inventory. */
+function FighterSide({ brute, team }: { brute: SpecBrute; team: 0 | 1 }) {
+  const { lang } = useNames();
+  return (
+    <aside className={`fight-fighter team-${team}`} aria-label={brute.name}>
+      <Portrait gfx={brute.gfx} name={brute.name} flip={team === 0} lazy={false} className="fight-portrait" />
+      <InventoryPanel brute={brute} defaultLang={lang} />
+    </aside>
+  );
+}
+
+type Tab = "result" | "achievements" | "log";
+const TABS: [Tab, string][] = [["result", "Result"], ["achievements", "Achievements"], ["log", "Fight log"]];
+
+/** After the fight: the result, achievements and the action log, rebuilt by re-running the saved spec (the engine is deterministic). */
+function FightDetails({ data, admin, onReplay }: { data: FightData; admin: boolean; onReplay: () => void }) {
+  const spec = data.fight.spec;
+  const [tab, setTab] = useState<Tab>("result");
+  const sim = useMemo(() => { try { return runFight(spec); } catch { return null; } }, [spec]);
+  const descs = useMemo(() => spec.brutes.map((b) => { try { return describe(b.id, b.levelUps, b.choices); } catch { return null; } }), [spec]);
+  return (
+    <>
+      <div className="arena-tabs" role="tablist" aria-label="Fight details">
+        {TABS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" id={`fight-tab-${k}`} aria-selected={tab === k} aria-controls={`fight-view-${k}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+      <div className="fight-view" role="tabpanel" id="fight-view-result" aria-labelledby="fight-tab-result" hidden={tab !== "result"}>
+        <FightResultPanel data={data} admin={admin} onReplay={onReplay} />
+      </div>
+      <div className="fight-view" role="tabpanel" id="fight-view-achievements" aria-labelledby="fight-tab-achievements" hidden={tab !== "achievements"}>
+        {sim ? <Achievements spec={spec} sim={sim} /> : <p className="muted">This fight couldn't be replayed for its achievements.</p>}
+      </div>
+      <div role="tabpanel" id="fight-view-log" aria-labelledby="fight-tab-log" hidden={tab !== "log"} className="fight-view fight-log">
+        {sim ? <ActionLog spec={spec} descs={descs} sim={sim} notify={() => {}} /> : <p className="muted">This fight couldn't be replayed for its log.</p>}
+      </div>
+    </>
   );
 }
 
@@ -67,11 +119,11 @@ function FightResultPanel({ data, admin, onReplay }: { data: FightData; admin: b
   const { fight: f, brute: b } = data;
   const canFight = !admin && !b.pendingLevelUp && b.fightsLeft > 0;
   return (
-    <div className="fight-result">
+    <div className="fight-summary">
       <p className={`fight-verdict ${f.result}`}>{TITLES[f.result]}</p>
       {f.result === "draw" && <p className="muted small">The arena's 1000-action limit was reached.</p>}
       {f.tournament ? (
-        <p>Round {f.tournament.round} of {f.tournament.totalRounds}. <Link to={`/brutes/${b.id}/tournaments/${f.tournament.id}`}>Back to the tournament</Link></p>
+        <p>Round {f.tournament.round} of {f.tournament.totalRounds}.</p>
       ) : (
         <>
           <p className="fight-xp">+{f.xpAwarded} XP</p>
@@ -82,6 +134,7 @@ function FightResultPanel({ data, admin, onReplay }: { data: FightData; admin: b
       <StatCompare you={f.playerStats} them={f.opponentStats} names={[f.player.name, f.opponent.name]} />
       <div className="fight-next">
         {!admin && b.pendingLevelUp && <Link to={`/brutes/${b.id}/level-up`} className="btn play gold">Choose your level-up</Link>}
+        {!admin && f.tournament && <Link to={`/brutes/${b.id}/tournaments/${f.tournament.id}`} className="btn play">Continue</Link>}
         {canFight && !f.tournament && <Link to={`/brutes/${b.id}/fight`} className="btn play">Fight again</Link>}
         {!f.tournament && <FightPips left={b.fightsLeft} total={b.dailyFights} />}
         {!f.tournament && <span className="muted small">{b.fightsLeft} of {b.dailyFights} fights left today</span>}
