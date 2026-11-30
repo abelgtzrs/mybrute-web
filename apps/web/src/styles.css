@@ -1394,28 +1394,80 @@ label.wide {
   width: calc(96px * var(--portrait-scale, 1));
 }
 /* the portrait with its Flip / Mini toggles under it */
+/* the first row is always as tall as the large portrait, so View stays put when the fight sprite (shorter) shows */
 .editor-look {
   display: grid;
+  grid-template-rows: calc(96px * var(--portrait-scale, 1) * 175 / 90) auto;
   gap: 6px;
   justify-items: center;
+  align-items: end;
 }
-.editor-look-btns {
-  display: flex;
-  gap: 4px;
+.editor-look > .view-pop {
+  align-self: start;
 }
-.editor-look-btns .btn.small {
+/* the column fits whichever is shown: the 96px portrait or the wider fight sprite */
+.editor-head {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+/* View: one small button under the portrait, its options in a popover beside it */
+.view-pop {
+  position: relative;
+}
+.view-pop > .btn.small {
   min-height: 24px;
-  padding: 0 6px;
+  padding: 0 10px;
   font-size: var(--t-meta);
 }
-.lab .editor-look-btns .btn.small[aria-pressed="true"] {
-  background: linear-gradient(var(--gold-hi), var(--gold));
+.view-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 240px;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--paper);
   color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  font-size: var(--t-small);
+  text-align: left;
 }
-/* miniview.swf is a 70x90 stage */
+.view-popover label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.view-popover select {
+  width: 100%;
+}
+.view-play {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.view-play label:not(.check) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.view-play select {
+  width: auto;
+}
+.view-size {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* miniview.swf is a 110x90 stage: wide enough for a punch or a whip */
 .mini-portrait.editor-portrait {
+  width: calc(132px * var(--portrait-scale, 1));
   height: auto;
-  aspect-ratio: 70 / 90;
+  aspect-ratio: 110 / 90;
 }
 .mini-portrait-swf {
   width: 100%;

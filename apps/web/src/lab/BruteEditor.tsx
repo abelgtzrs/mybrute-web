@@ -20,6 +20,7 @@ import {
   type SpecBrute,
 } from "@mybrute/engine";
 import { MiniPortrait, Portrait } from "../swf/Portrait";
+import { BruteSizeControl } from "../ui/BruteSize";
 import {
   InventoryPanel,
   useInventorySettings,
@@ -106,18 +107,22 @@ export function BruteEditor({
           <div className="editor-head">
             <div className="editor-look">
               {view.mini ? (
-                <MiniPortrait key={brute.gfx} gfx={brute.gfx} name={brute.name} flip={view.flip} className="editor-portrait" />
+                // idle uses the brute's own stance (normal1, normal2...), as the fight client does
+                <MiniPortrait
+                  key={`${brute.gfx}-${view.anim}-${stance ?? ""}-${view.brute}-${view.loop}-${view.speed}`}
+                  gfx={brute.gfx}
+                  name={brute.name}
+                  flip={view.flip}
+                  anim={view.anim === "normal" && stance != null ? `normal${stance}` : view.anim}
+                  brute={view.brute}
+                  loop={view.loop}
+                  speed={view.speed}
+                  className="editor-portrait"
+                />
               ) : (
                 <Portrait gfx={brute.gfx} name={brute.name} flip={view.flip} lazy={false} className="editor-portrait" />
               )}
-              <div className="editor-look-btns">
-                <button type="button" className="btn small ghost" aria-pressed={view.flip} title="Face the other way" onClick={() => changeView({ flip: !view.flip })}>
-                  Flip
-                </button>
-                <button type="button" className="btn small ghost" aria-pressed={view.mini} title="Show the small sprite the fight uses (mini_perso.swf)" onClick={() => changeView({ mini: !view.mini })}>
-                  Mini
-                </button>
-              </div>
+              <ViewOptions view={view} onChange={changeView} />
             </div>
             <div className="editor-fields">
               <label className="name-field">
@@ -304,13 +309,86 @@ export function BruteEditor({
 }
 
 const VIEW_KEY = "mybrute.lab.editorView";
-function readView(): { flip: boolean; mini: boolean } {
+type EditorView = { flip: boolean; mini: boolean; anim: string; brute: boolean; loop: boolean; speed: number };
+const SPEEDS = [0.25, 0.5, 1, 2];
+/** mini_perso.swf's labels, as the fight client plays them (Fighter.playAnim). Some draw a weapon move with empty hands.
+ *  Only labels a brute's body has: a missing one makes the clip run through every frame (and every look).
+ *  Left out: "shout" (commented out in st/Escape.hx), "grabbed" (no brute frame), plain "hurt" (the client adds 1-3). */
+const MINI_ANIMS: [string, string][] = [
+  ["normal", "Idle"], ["train", "Train (loop)"], ["run", "Run"], ["jump", "Jump"], ["land", "Land"], ["win", "Win"],
+  ["hurt1", "Hurt (light)"], ["hurt2", "Hurt"], ["hurt3", "Hurt (heavy)"], ["death", "Death"], ["parry", "Parry"], ["fist", "Punch"],
+  ["slash", "Slash"], ["estoc", "Thrust"], ["whip", "Whip"], ["prepareThrow", "Prepare throw"], ["throw", "Throw"],
+  ["launch", "Launch"], ["grab", "Grab"], ["net", "Net"], ["steal", "Steal"],
+  ["stolen", "Stolen"], ["trash", "Throw away"], ["eat", "Eat"], ["drink", "Drink"], ["show", "Show off"], ["brute", "Brute rage"],
+];
+function readView(): EditorView {
   try {
     const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
-    return { flip: v.flip === true, mini: v.mini === true };
+    return {
+      flip: v.flip === true, mini: v.mini === true, anim: MINI_ANIMS.some(([k]) => k === v.anim) ? v.anim : "normal",
+      brute: v.brute === true, loop: v.loop !== false, speed: SPEEDS.includes(v.speed) ? v.speed : 1,
+    };
   } catch {
-    return { flip: false, mini: false };
+    return { flip: false, mini: false, anim: "normal", brute: false, loop: true, speed: 1 };
   }
+}
+
+/** One button under the portrait; its popover holds how the brute is shown: facing, portrait or fight sprite, size, animation. */
+function ViewOptions({ view, onChange }: { view: EditorView; onChange: (patch: Partial<EditorView>) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // a click anywhere else closes it
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  return (
+    <div className="view-pop" ref={box} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <button type="button" className="btn small ghost" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        View
+      </button>
+      {open && (
+        <section className="view-popover" role="dialog" aria-label="How the brute is shown">
+          <label className="check">
+            <input type="checkbox" checked={view.flip} onChange={(e) => onChange({ flip: e.target.checked })} /> Flip (face the other way)
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={view.mini} onChange={(e) => onChange({ mini: e.target.checked })} /> Fight sprite (mini_perso)
+          </label>
+          <label className={view.mini ? undefined : "muted"}>
+            Animation
+            <select value={view.anim} disabled={!view.mini} onChange={(e) => onChange({ anim: e.target.value })}>
+              {MINI_ANIMS.map(([k, label]) => (
+                <option key={k} value={k}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <div className={"view-play" + (view.mini ? "" : " muted")}>
+            <label className="check" title="Off: the animation stops on its last frame">
+              <input type="checkbox" checked={view.loop} disabled={!view.mini} onChange={(e) => onChange({ loop: e.target.checked })} /> Loop
+            </label>
+            <label>
+              Speed
+              <select value={view.speed} disabled={!view.mini} onChange={(e) => onChange({ speed: Number(e.target.value) })}>
+                {SPEEDS.map((s) => (
+                  <option key={s} value={s}>{s}×</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className={"check" + (view.mini ? "" : " muted")} title="The red-to-blue shade the fight draws while Fierce Brute is active">
+            <input type="checkbox" checked={view.brute} disabled={!view.mini} onChange={(e) => onChange({ brute: e.target.checked })} /> Fierce brute
+          </label>
+          <div className="view-size">
+            <span>Size</span>
+            <BruteSizeControl />
+          </div>
+        </section>
+      )}
+    </div>
+  );
 }
 
 export function FindIdButton({

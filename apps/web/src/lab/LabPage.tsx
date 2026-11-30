@@ -12,7 +12,7 @@ import { ParametersDialog } from "./ParametersDialog";
 import { VersusBoard } from "./VersusBoard";
 import { editorTargets, useLab } from "./useLab";
 import { setLabLayout } from "./layoutChoice";
-import { BruteSizeControl, portraitScale, useBruteSize } from "../ui/BruteSize";
+import { portraitScale, useBruteSize } from "../ui/BruteSize";
 
 /** On narrow screens only one section shows at a time; wide screens show all three and ignore this. */
 type Panel = "teams" | "editor" | "arena";
@@ -57,7 +57,6 @@ export function LabPage() {
           <span className="muted">{state.sourceLabel}</span>
         </div>
         <div className="toolbar-actions">
-          <BruteSizeControl />
           <button type="button" className="btn ghost" onClick={lab.newFight}>
             New fight
           </button>

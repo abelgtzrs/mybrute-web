@@ -33,8 +33,13 @@ export const Portrait = memo(function Portrait({ gfx, name, flip, lazy = true, c
 
 /** A brute as the fight client draws it: the original mini_perso.swf, hosted by miniview.swf (tools/miniview), standing idle.
  *  flip mirrors the player (the SWF draws it one way only). */
-export function MiniPortrait({ gfx, name, flip, className }: { gfx: string; name: string; flip?: boolean; className?: string }) {
-  const params = new URLSearchParams({ gfx, mini: swfUrl("mini_perso.swf") }).toString();
+export function MiniPortrait({ gfx, name, flip, anim = "normal", brute, loop = true, speed = 1, className }: {
+  gfx: string; name: string; flip?: boolean; anim?: string; brute?: boolean; loop?: boolean; speed?: number; className?: string;
+}) {
+  // anim "train" plays train0 + train1; brute draws the fierce brute shade; loop off holds the last frame (see tools/miniview)
+  const params = new URLSearchParams({
+    gfx, mini: swfUrl("mini_perso.swf"), anim, brute: brute ? "1" : "0", loop: loop ? "1" : "0", speed: String(speed),
+  }).toString();
   return (
     <div className={"mini-portrait " + (className ?? "")} style={flip ? { transform: "scaleX(-1)" } : undefined}>
       <SwfPlayer swf="miniview.swf" params={params} label={`Fight sprite of ${name}`} lazy={false} transparent className="mini-portrait-swf" />
