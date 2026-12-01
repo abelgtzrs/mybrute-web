@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { persoParams } from "@mybrute/engine";
+import { persoParams, WEAPON_IDS } from "@mybrute/engine";
 import { swfSnapshot } from "./portraitSnapshot";
 import { swfUrl } from "./ruffle";
 import { SwfPlayer } from "./SwfPlayer";
@@ -33,12 +33,15 @@ export const Portrait = memo(function Portrait({ gfx, name, flip, lazy = true, c
 
 /** A brute as the fight client draws it: the original mini_perso.swf, hosted by miniview.swf (tools/miniview), standing idle.
  *  flip mirrors the player (the SWF draws it one way only). */
-export function MiniPortrait({ gfx, name, flip, anim = "normal", brute, loop = true, speed = 1, className }: {
-  gfx: string; name: string; flip?: boolean; anim?: string; brute?: boolean; loop?: boolean; speed?: number; className?: string;
+export function MiniPortrait({ gfx, name, flip, anim = "normal", brute, loop = true, speed = 1, weapon = "HANDS", shield, className }: {
+  gfx: string; name: string; flip?: boolean; anim?: string; brute?: boolean; loop?: boolean; speed?: number;
+  /** a _Weapons id (WEAPON_IDS); HANDS = none */
+  weapon?: string; shield?: boolean; className?: string;
 }) {
   // anim "train" plays train0 + train1; brute draws the fierce brute shade; loop off holds the last frame (see tools/miniview)
   const params = new URLSearchParams({
     gfx, mini: swfUrl("mini_perso.swf"), anim, brute: brute ? "1" : "0", loop: loop ? "1" : "0", speed: String(speed),
+    wid: String(Math.max(0, WEAPON_IDS.indexOf(weapon))), shield: shield ? "1" : "0",
   }).toString();
   return (
     <div className={"mini-portrait " + (className ?? "")} style={flip ? { transform: "scaleX(-1)" } : undefined}>

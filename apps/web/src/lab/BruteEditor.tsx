@@ -18,6 +18,7 @@ import {
   type Choice,
   type Description,
   type SpecBrute,
+  WEAPON_IDS,
 } from "@mybrute/engine";
 import { MiniPortrait, Portrait } from "../swf/Portrait";
 import { BruteSizeControl } from "../ui/BruteSize";
@@ -109,7 +110,7 @@ export function BruteEditor({
               {view.mini ? (
                 // idle uses the brute's own stance (normal1, normal2...), as the fight client does
                 <MiniPortrait
-                  key={`${brute.gfx}-${view.anim}-${stance ?? ""}-${view.brute}-${view.loop}-${view.speed}`}
+                  key={`${brute.gfx}-${view.anim}-${stance ?? ""}-${view.brute}-${view.loop}-${view.speed}-${view.weapon}-${view.shield}`}
                   gfx={brute.gfx}
                   name={brute.name}
                   flip={view.flip}
@@ -117,6 +118,8 @@ export function BruteEditor({
                   brute={view.brute}
                   loop={view.loop}
                   speed={view.speed}
+                  weapon={view.weapon}
+                  shield={view.shield}
                   className="editor-portrait"
                 />
               ) : (
@@ -309,7 +312,7 @@ export function BruteEditor({
 }
 
 const VIEW_KEY = "mybrute.lab.editorView";
-type EditorView = { flip: boolean; mini: boolean; anim: string; brute: boolean; loop: boolean; speed: number };
+type EditorView = { flip: boolean; mini: boolean; anim: string; brute: boolean; loop: boolean; speed: number; weapon: string; shield: boolean };
 const SPEEDS = [0.25, 0.5, 1, 2];
 /** mini_perso.swf's labels, as the fight client plays them (Fighter.playAnim). Some draw a weapon move with empty hands.
  *  Only labels a brute's body has: a missing one makes the clip run through every frame (and every look).
@@ -327,15 +330,17 @@ function readView(): EditorView {
     return {
       flip: v.flip === true, mini: v.mini === true, anim: MINI_ANIMS.some(([k]) => k === v.anim) ? v.anim : "normal",
       brute: v.brute === true, loop: v.loop !== false, speed: SPEEDS.includes(v.speed) ? v.speed : 1,
+      weapon: WEAPON_IDS.includes(v.weapon) ? v.weapon : "HANDS", shield: v.shield === true,
     };
   } catch {
-    return { flip: false, mini: false, anim: "normal", brute: false, loop: true, speed: 1 };
+    return { flip: false, mini: false, anim: "normal", brute: false, loop: true, speed: 1, weapon: "HANDS", shield: false };
   }
 }
 
 /** One button under the portrait; its popover holds how the brute is shown: facing, portrait or fight sprite, size, animation. */
 function ViewOptions({ view, onChange }: { view: EditorView; onChange: (patch: Partial<EditorView>) => void }) {
   const [open, setOpen] = useState(false);
+  const { name } = useNames();
   const box = useRef<HTMLDivElement>(null);
   // a click anywhere else closes it
   useEffect(() => {
@@ -378,6 +383,18 @@ function ViewOptions({ view, onChange }: { view: EditorView; onChange: (patch: P
               </select>
             </label>
           </div>
+          {/* what the sprite holds: drawn by mini_perso itself, as the fight client sets it (Fighter.setWeapon, initSkin) */}
+          <label className={view.mini ? undefined : "muted"}>
+            Weapon
+            <select value={view.weapon} disabled={!view.mini} onChange={(e) => onChange({ weapon: e.target.value })}>
+              {WEAPON_IDS.map((w) => (
+                <option key={w} value={w}>{name("Weapons", w)}</option>
+              ))}
+            </select>
+          </label>
+          <label className={"check" + (view.mini ? "" : " muted")}>
+            <input type="checkbox" checked={view.shield} disabled={!view.mini} onChange={(e) => onChange({ shield: e.target.checked })} /> Shield
+          </label>
           <label className={"check" + (view.mini ? "" : " muted")} title="The red-to-blue shade the fight draws while Fierce Brute is active">
             <input type="checkbox" checked={view.brute} disabled={!view.mini} onChange={(e) => onChange({ brute: e.target.checked })} /> Fierce brute
           </label>

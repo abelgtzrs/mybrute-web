@@ -1481,11 +1481,11 @@ label.wide {
   justify-content: space-between;
   gap: 8px;
 }
-/* miniview.swf is a 110x90 stage: wide enough for a punch or a whip */
+/* miniview.swf is a 130x90 stage: wide enough for a punch, a whip or a long sword */
 .mini-portrait.editor-portrait {
-  width: calc(132px * var(--portrait-scale, 1));
+  width: calc(156px * var(--portrait-scale, 1));
   height: auto;
-  aspect-ratio: 110 / 90;
+  aspect-ratio: 130 / 90;
 }
 .mini-portrait-swf {
   width: 100%;
@@ -2860,4 +2860,65 @@ button.chip {
     width: 120px;
     justify-self: center;
   }
+}
+
+/* Lab arena column: Fight / Batch simulator switch, then the one that's chosen */
+.col-arena > .panel[hidden] {
+  display: none;
+}
+.arena-tabs.arena-modes {
+  margin: 0;
+}
+.batch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.batch-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.batch-controls input {
+  width: 7em;
+}
+.batch-progress {
+  width: 100%;
+  height: 8px;
+  margin-top: 10px;
+  accent-color: var(--gold);
+}
+.batch-wins {
+  margin-top: 10px;
+}
+.batch-view > .batch-log,
+.batch-view > .stats-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.batch-log .stats-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+.batch-log .log-head label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.batch-stats .batch-sub th {
+  font-size: var(--t-meta);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.batch-fights td,
+.batch-fights th {
+  white-space: nowrap;
+}
+.batch-fights code {
+  font-size: var(--t-meta);
 }

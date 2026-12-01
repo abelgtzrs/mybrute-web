@@ -4,6 +4,7 @@
 // Flashvars: gfx (16-part look), mini (mini_perso.swf URL),
 //   anim (a mini_perso label, e.g. normal, run, win; or "train": train0 then train1; default normal),
 //   brute (1 = fierce brute: the red-to-blue shade the client draws every frame, part/Shade.hx),
+//   wid (weapon in hand: the _Weapons index, 0 = HANDS), shield (1 = carries a shield),
 //   loop (0 = stop on the last frame; default 1), speed (frames of animation per stage frame, e.g. 0.5 or 2; default 1).
 // The page mirrors the player to face the other way.
 
@@ -11,7 +12,7 @@ import mt.bumdum.Lib;
 
 class MiniView {
 
-	static inline var W = 110.0; // stage width (build.sh -swf-header)
+	static inline var W = 130.0; // stage width (build.sh -swf-header)
 	static inline var FLOOR = 84.0; // the brute's feet
 	static inline var SHADE_LIFE = 7; // Shade: length, frames
 	static inline var SHADE_FADE = 10; // Part: fadeLimit, frames
@@ -27,6 +28,8 @@ class MiniView {
 	static var speed : Float;
 	static var loop : Bool;
 	static var done : Bool;
+	static var wid : Int;
+	static var hasShield : Bool;
 	static var shades : Array<{ mc : flash.MovieClip, bmp : flash.display.BitmapData, t : Float }>;
 	static var depth : Int;
 
@@ -38,6 +41,9 @@ class MiniView {
 		if( anim == null || anim == "" ) anim = "normal";
 		seq = anim == "train" ? ["train0", "train1"] : [anim];
 		var brute = Reflect.field(flash.Lib._root, "brute") == "1";
+		wid = Std.parseInt(Reflect.field(flash.Lib._root, "wid"));
+		if( wid == null || wid < 0 ) wid = 0;
+		hasShield = Reflect.field(flash.Lib._root, "shield") == "1";
 		loop = Reflect.field(flash.Lib._root, "loop") != "0";
 		speed = Std.parseFloat(Reflect.field(flash.Lib._root, "speed"));
 		if( Math.isNaN(speed) || speed <= 0 ) speed = 1;
@@ -55,6 +61,7 @@ class MiniView {
 			var parts = gfx.split(";");
 			chk = 0;
 			for( p in parts ) chk = ((chk * 11) ^ Std.parseInt(p)) & 0x1FFFF; // Fighter.getInfos
+			Reflect.setField(box, "_wid", wid); // set before the body frame, as Fighter.init does
 			box.gotoAndStop((Std.parseInt(parts[0]) % 2) + 1); // body: male / female (Fighter.initSkin)
 			cont._x = W * 0.5;
 			cont._y = FLOOR;
@@ -76,6 +83,11 @@ class MiniView {
 
 	// Fighter.update: change the animation, restart it, then repaint (the new frame's parts start unpainted)
 	static function play( anim : String ) {
+		Reflect.setField(box, "_wid", wid); // Fighter.setWeapon
+		Reflect.setField(box.smc, "_sid", hasShield); // Fighter.initSkin: SHIELD
+		// "normal" is the clip's first frame, built before the weapon and shield were set: leave it and come back
+		// so its parts are rebuilt and pick them up
+		box.smc.gotoAndStop(anim == "run" ? "win" : "run");
 		box.smc.gotoAndStop(anim);
 		box.smc.smc.gotoAndStop(1);
 		box._init(gfx, chk);

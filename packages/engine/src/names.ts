@@ -42,3 +42,6 @@ export function localizeHistory<T extends { a: string; p: any[] }>(history: read
     return { ...x, p };
   });
 }
+
+/** Weapon ids in the game's _Weapons order: the index is the number the fight sprite takes (box._wid; 0 = HANDS). */
+export const WEAPON_IDS = Object.keys(BONUS_NAMES.en.Weapons);

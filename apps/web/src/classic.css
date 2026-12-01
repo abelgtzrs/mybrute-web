@@ -21,6 +21,7 @@
 .masthead-right { flex: none; display: flex; align-items: center; gap: 16px; }
 .masthead-right > a { color: var(--on-leather); font-weight: 800; text-decoration: none; padding: 6px 2px; border-bottom: 3px solid transparent; }
 .masthead-right > a.active { border-color: var(--gold); }
+.server-clock { font-variant-numeric: tabular-nums; font-weight: 700; }
 .nav-short { display: none; }
 /* phones: the masthead must fit 360px (it sets the page width) */
 @media (max-width: 699px) {
@@ -39,6 +40,7 @@
 @media (max-width: 380px) {
   .masthead { padding: 8px 10px; }
   .wordmark { font-size: 19px; }
+  .server-clock { display: none; }
   .masthead nav { gap: 9px; font-size: 13px; }
 }
 .account .link { color: var(--on-leather); font-weight: 800; }

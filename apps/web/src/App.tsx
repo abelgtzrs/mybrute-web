@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, hasSomethingToDo } from "./api";
 import { useApi } from "./useApi";
@@ -101,6 +102,7 @@ function ServerApp() {
         </nav>
         {/* language and account stay on the right; every page link sits on the left, after the wordmark */}
         <div className="masthead-right">
+          <ServerClock />
           <LanguagePicker />
           {user ? (
             <span className="account">
@@ -173,5 +175,21 @@ function NotFound() {
       <h1>There's nothing at this address.</h1>
       <p><Link to="/">Go to the start page</Link></p>
     </section>
+  );
+}
+
+// the server's day runs on Bordeaux time (DAILY_TIME_ZONE in apps/server/src/rules.ts): daily fights reset at its midnight
+const serverTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+
+function ServerClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <time className="server-clock muted" dateTime={now.toISOString()} title="Server time (Bordeaux). Daily fights come back at midnight.">
+      {serverTime.format(now)}
+    </time>
   );
 }

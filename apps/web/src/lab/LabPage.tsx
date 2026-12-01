@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArenaPanel } from "./ArenaPanel";
+import { BatchPanel } from "./BatchPanel";
 import { ColumnResizers } from "./ColumnResizers";
 import { Bench } from "./Bench";
 import { BruteEditor, LevelUps } from "./BruteEditor";
@@ -48,6 +49,8 @@ export function LabPage() {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [size] = useBruteSize();
   const open = editorTargets(lab);
+  // the arena column shows either the single fight or the batch simulator; both stay mounted so neither loses its state
+  const [arenaMode, setArenaMode] = useState<"fight" | "batch">("fight");
 
   return (
     <div className={lab.theme === "workbench" ? "lab" : "lab term"} data-theme={lab.theme} style={portraitScale(size)}>
@@ -143,7 +146,22 @@ export function LabPage() {
           )}
         </div>
         <div className="col col-arena">
+          <div className="arena-tabs arena-modes" role="tablist" aria-label="Arena">
+            <button type="button" role="tab" aria-selected={arenaMode === "fight"} onClick={() => setArenaMode("fight")}>Fight</button>
+            <button type="button" role="tab" aria-selected={arenaMode === "batch"} onClick={() => setArenaMode("batch")}>Batch simulator</button>
+          </div>
+          <BatchPanel
+            hidden={arenaMode !== "batch"}
+            spec={spec}
+            errors={lab.errors}
+            notify={lab.notify}
+            onOpen={(seed) => {
+              dispatch({ type: "setFight", patch: { seed } });
+              setArenaMode("fight");
+            }}
+          />
           <ArenaPanel
+            hidden={arenaMode !== "fight"}
             spec={spec}
             descs={lab.descs}
             sim={lab.sim}

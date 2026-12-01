@@ -6,7 +6,7 @@ type Row = [string, (s: FighterStats) => number | string];
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 
 // grouped like a brute's sheet; within a group, rows that are 0 for everyone hide unless "Show empty rows" is on
-const GROUPS: [string, Row[]][] = [
+export const GROUPS: [string, Row[]][] = [
   ["Damage", [
     ["Total dealt", (s) => s.totalDamageDealt],
     ["By the brute", (s) => s.damageDealt],

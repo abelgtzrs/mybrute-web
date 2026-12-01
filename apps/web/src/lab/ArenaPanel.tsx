@@ -18,6 +18,7 @@ interface Props {
   notify: (msg: string) => void;
   expanded: boolean;
   onToggleExpand: () => void;
+  hidden?: boolean;
 }
 
 type Tab = "log" | "stats" | "achievements";
@@ -38,11 +39,11 @@ export const ACHIEVEMENTS: { id: string; name: string; stat: (typeof TEAM_STATS)
   { id: "dca", name: "Light missiles", stat: "MISSILE_LIGHT", min: 20, what: "20 or more light missiles" },
 ];
 
-export function ArenaPanel({ spec, descs, sim, stats, pets, errors, playback, onPlay, notify, expanded, onToggleExpand }: Props) {
+export function ArenaPanel({ spec, descs, sim, stats, pets, errors, playback, onPlay, notify, expanded, onToggleExpand, hidden }: Props) {
   const stale = playback !== null && playback.snapshot !== JSON.stringify(spec);
   const [tab, setTab] = useState<Tab>("log");
   return (
-    <section className="arena panel" aria-label="Arena">
+    <section className="arena panel" aria-label="Arena" hidden={hidden}>
       <div className="arena-fight">
         <div className="stage">
           <button type="button" className="stage-expand" aria-pressed={expanded} title={expanded ? "Back to the lab (Esc)" : "Give the fight the whole workspace"} onClick={onToggleExpand}>
