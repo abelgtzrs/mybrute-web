@@ -20,6 +20,36 @@ the Haxe-compiled `Gladiator` and `Arena` (progression and combat) and the origi
 | `apps/web` | Vite + React app: Classic, Laboratory, and Tournaments pages. Ruffle is pinned and self-hosted from `public/ruffle`; SWFs live in `public/swf`. |
 | `legacy/` | The previous single-page lab and the client-only prototype, kept for reference. |
 
+## Inventory
+
+A brute's inventory (board of weapons, grid of bonuses, pets) is drawn as SVG in the browser, not by the original
+`inventory.swf`: `src/ui/InventoryBoard.tsx` draws it from `describe(...)`'s kit using art converted from the SWF's own
+vector shapes (`src/inventory/art.generated.ts`, loaded on first use, about 170 KB compressed). Compared with Ruffle playing
+the SWF it differs by under 3 of 255 per colour channel on average (Flash's blur filters are the only approximation).
+Pointing at (or tabbing to) an icon the brute has shows the original's tooltip, in English, French, Spanish or German
+(the texts are read from the SWF's ActionScript into `src/inventory/texts.generated.ts`; three clear mistakes in its English
+weapon names are corrected in the generator: the hammer was "axe", the club "bumps", "halbard"). Weapons get a tooltip too,
+which the original doesn't have: the SWF's weapon name and the fight engine's own numbers for it (`WEAPON_STATS`, read from
+`glad.js`); those row labels are my translations, not the original's. The bear is drawn at 60% so it no longer covers the
+icon grid. If the SWF ever changes, regenerate the art with `npm run art -w @mybrute/web`
+(`scripts/extract-inventory-art.mjs`; the icon order comes from the engine's `ENUM_ORDER`, read from `glad.js`).
+
+## Team fights
+
+The original `client.swf` stacks one full-size HUD panel per brute, which covers most of the arena from about 3 a side.
+For fights with more than one brute a side, the Laboratory plays a **team client** instead: the panels shrink and the
+fighters are drawn smaller, more so the bigger the teams (2 to 5+ a side; the sizes are in `apps/web/src/lab/teamLayout.ts`).
+It is built from the original files, which stay unchanged, by `apps/web/scripts/make-team-swf.mjs` (part of `npm run dev` and
+`npm run build`, output in the git-ignored `public/swf/team/`):
+
+- `client-team.swf`: `client.swf` where the function that creates a HUD panel also multiplies the panel's size and spacing by a
+  `hud` FlashVar (default 1, so without it the client behaves as before). Three small insertions; the script checks the bytes
+  it relies on and refuses to patch anything but the pinned original.
+- `mini_perso_<n>.swf`: `mini_perso.swf` with the fighters at n percent (the five placements on its root timeline are scaled
+  about the fighter's feet).
+
+Classic fights (one brute a side) keep using the original client. Exported payloads still point at the original `mini_perso.swf`.
+
 ## Engine knowledge base
 
 For a readable guide to the original Haxe engine, start with the [engine knowledge base](docs/engine/index.md), also shown in the app's **Guide** page (`/guide`, rendered from these same files). It links concept pages for the arena, shared data definitions, gladiator progression, and localization.

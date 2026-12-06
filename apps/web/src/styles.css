@@ -2922,3 +2922,72 @@ button.chip {
 .batch-fights code {
   font-size: var(--t-meta);
 }
+
+/* Inventory tooltips: the look of the original's hint (a pale yellow panel with a brown frame, the picture on the left) */
+.inventory-art [data-tip] {
+  cursor: help;
+}
+.inventory-art [data-tip]:focus-visible {
+  outline: 2px solid #733c2f;
+  outline-offset: 2px;
+}
+.inv-tip {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: min(300px, calc(100vw - 12px));
+  padding: 10px 12px;
+  box-sizing: border-box;
+  background: rgb(255 255 153 / 0.94);
+  border: 2px solid #733c2f;
+  border-radius: 9px;
+  box-shadow: 0 3px 10px rgb(60 30 10 / 0.35);
+  color: #733c2f;
+  font: 12px/1.35 Verdana, Geneva, sans-serif;
+  pointer-events: none;
+}
+.inv-tip-art {
+  flex: none;
+  width: 66px;
+  height: 66px;
+}
+.inv-tip-body {
+  min-width: 0;
+  flex: 1;
+}
+.inv-tip h4 {
+  margin: 0 0 6px;
+  padding-bottom: 4px;
+  font: 400 14px Verdana, Geneva, sans-serif;
+  color: #733c2f;
+  border-bottom: 1.5px solid;
+  border-image: linear-gradient(90deg, #733c2f, transparent) 1;
+}
+.inv-tip p {
+  margin: 0;
+}
+.inv-tip dl {
+  margin: 0;
+  display: grid;
+  gap: 1px;
+}
+.inv-tip dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.inv-tip dt,
+.inv-tip dd {
+  margin: 0;
+}
+.inv-tip dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.inv-tip-note {
+  margin-top: 6px !important;
+  font-size: 10.5px;
+  opacity: 0.8;
+}

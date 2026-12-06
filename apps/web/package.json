@@ -4,19 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/copy-ruffle.mjs",
-    "dev": "node scripts/copy-ruffle.mjs && vite",
-    "build": "node scripts/copy-ruffle.mjs && tsc --noEmit && vite build && node scripts/compress-dist.mjs",
-    "build:static": "node scripts/copy-ruffle.mjs && tsc --noEmit && vite build --mode static",
+    "postinstall": "node scripts/copy-ruffle.mjs && node scripts/make-team-swf.mjs",
+    "dev": "node scripts/copy-ruffle.mjs && node scripts/make-team-swf.mjs && vite",
+    "build": "node scripts/copy-ruffle.mjs && node scripts/make-team-swf.mjs && tsc --noEmit && vite build && node scripts/compress-dist.mjs",
+    "build:static": "node scripts/copy-ruffle.mjs && node scripts/make-team-swf.mjs && tsc --noEmit && vite build --mode static",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "art": "node scripts/extract-inventory-art.mjs",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "6.1.1",
+    "swf-parser": "0.14.1",
     "typescript": "^5.6.3",
-    "vite": "8.3.2"
+    "vite": "8.3.2",
+    "vitest": "5.0.5"
   },
   "dependencies": {
     "@mybrute/engine": "*",

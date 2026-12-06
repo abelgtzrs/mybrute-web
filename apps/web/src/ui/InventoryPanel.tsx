@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { INVENTORY_LANGS, inventoryParams } from "@mybrute/engine";
-import { StillSwf } from "../swf/Portrait";
-import { SwfPlayer } from "../swf/SwfPlayer";
+import { useMemo, useState } from "react";
+import { INVENTORY_LANGS, describe } from "@mybrute/engine";
+import { isLang } from "../inventory/tooltips";
+import { InventoryBoard } from "./InventoryBoard";
 
 export interface InventorySettings { lang: string; setLang: (l: string) => void; ownedOnly: boolean; setOwnedOnly: (v: boolean) => void }
 
@@ -14,29 +14,33 @@ export function useInventorySettings(defaultLang = "en"): InventorySettings {
 export function InventoryControls({ lang, setLang, ownedOnly, setOwnedOnly }: InventorySettings) {
   return (
     <div className="inventory-controls">
-      <label className="inline" title="Inventory language">Inventory
+      <label className="inline" title="Inventory language (the tooltips)">Inventory
         <select value={lang} onChange={(e) => setLang(e.target.value)}>{INVENTORY_LANGS.map((l) => <option key={l}>{l}</option>)}</select>
       </label>
-      <label className="check" title="Experimental: hide what this brute doesn't have">
+      <label className="check" title="Hide what this brute doesn't have">
         <input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} /> Owned only
       </label>
     </div>
   );
 }
 
-/** The original inventory.swf. Pass `settings` to show its controls somewhere else; the inventory then fills its box.
- *  `still` shows a cached picture instead of a live player (long lists); falls back to the player if that fails. */
-export function InventoryPanel({ brute, defaultLang = "en", settings, still }: { brute: { id: number; levelUps: number; choices: readonly number[]; name: string }; defaultLang?: string; settings?: InventorySettings; still?: boolean }) {
+/**
+ * A brute's inventory, drawn as SVG (see InventoryBoard); no Flash player. Pass `settings` to show its controls somewhere
+ * else; the inventory then fills its box. `still` is accepted for the callers that used it to cache a picture of the
+ * old SWF in long lists: the SVG is cheap to draw, so it has no effect.
+ */
+export function InventoryPanel({ brute, defaultLang = "en", settings }: { brute: { id: number; levelUps: number; choices: readonly number[]; name: string }; defaultLang?: string; settings?: InventorySettings; still?: boolean }) {
   const own = useInventorySettings(defaultLang);
   const s = settings ?? own;
-  const [failed, setFailed] = useState(false);
-  const params = inventoryParams(brute, { lang: s.lang, ownedOnly: s.ownedOnly });
+  const choicesKey = brute.choices.slice(0, brute.levelUps).join("");
+  const kit = useMemo(() => {
+    try { return describe(brute.id, brute.levelUps, brute.choices).fin; } catch { return null; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brute.id, brute.levelUps, choicesKey]);
   return (
     <aside className="editor-inventory" aria-label={`Inventory of ${brute.name}`}>
       {!settings && <InventoryControls {...s} />}
-      {still && !failed
-        ? <StillSwf swf="inventory-transparent.swf" params={params} label={`Inventory of ${brute.name}`} className="inventory-swf" onFail={() => setFailed(true)} />
-        : <SwfPlayer swf="inventory-transparent.swf" params={params} label={`Inventory of ${brute.name}`} className="inventory-swf" transparent />}
+      <InventoryBoard kit={kit} lang={isLang(s.lang) ? s.lang : "en"} ownedOnly={s.ownedOnly} label={`Inventory of ${brute.name}`} />
     </aside>
   );
 }

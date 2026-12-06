@@ -20,6 +20,7 @@ import {
 } from "@mybrute/engine";
 import { registerEnd, swfUrl } from "../swf/ruffle";
 import type { Playback } from "./ArenaPanel";
+import { fightLayout } from "./teamLayout";
 import type { SaveTarget } from "./BruteEditor";
 import { initLab, labReducer, patchBrute, type LabAction } from "./state";
 import { useLabStore, type SavedBrute } from "./storage";
@@ -173,8 +174,10 @@ export function useLab({ onShowEditor, onShowArena }: LabOptions = {}) {
 
   const play = () => {
     if (errors.length) return notify("Fix the problems listed under the arena first.");
+    const layout = fightLayout(spec); // smaller HUD panels and fighters when a team has more than one brute
     setPlayback({
-      params: buildParams(spec, { mini: swfUrl("mini_perso.swf"), end: endUrl }),
+      params: buildParams(spec, { mini: swfUrl(layout.mini), end: endUrl }) + layout.extra,
+      swf: layout.swf,
       nonce: Date.now(),
       snapshot: JSON.stringify(spec),
       ended: false,
