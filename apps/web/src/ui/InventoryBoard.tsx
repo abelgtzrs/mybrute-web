@@ -46,7 +46,7 @@ export function InventoryBoard({ kit, label, lang = "en", ownedOnly = false }: {
   return (
     <>
       <svg
-        className="inventory-art"
+        className="inventory-art inventory-swf"
         viewBox={`0 0 ${LAYOUT.width * 20} ${LAYOUT.height * 20}`}
         role="group"
         aria-label={label}

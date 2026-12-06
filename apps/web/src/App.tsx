@@ -1,21 +1,92 @@
-import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { api, hasSomethingToDo } from "./api";
+import { useApi } from "./useApi";
 import { AdminBrute, AdminBrutes } from "./admin/Brutes";
 import { AdminLayout, RequireAdmin } from "./admin/Layout";
 import { AdminOverview } from "./admin/Overview";
 import { AdminFights, AdminLog, AdminSettings } from "./admin/Pages";
 import { AdminPlayer, AdminPlayers } from "./admin/Players";
-import { RequireAuth, useAuth } from "./auth";
+import { RequireAuth, STATIC_SITE, useAuth } from "./auth";
 import { LoginPage, RegisterPage } from "./classic/AuthPages";
 import { CellPage } from "./classic/Cell";
 import { CreateBrutePage } from "./classic/CreateBrute";
 import { FightPage } from "./classic/FightView";
 import { HistoryPage } from "./classic/History";
+import { TournamentPage, TournamentWatchRedirect } from "./classic/Tournament";
 import { LevelUpPage } from "./classic/LevelUp";
 import { MyBrutesPage } from "./classic/MyBrutes";
 import { OpponentsPage } from "./classic/Opponents";
-import { LabPage } from "./lab/LabPage";
+import { GuidePage } from "./guide/GuidePage";
+import { BenchPage } from "./lab/BenchPage";
+import { LabEntry, MobileLabPage } from "./lab/mobile/MobileLabPage";
+import { TournamentsPage } from "./tournaments/TournamentsPage";
+import { LanguagePicker } from "./ui/language";
+import { Portrait } from "./swf/Portrait";
+
+/** The "My brutes" link: a badge with the number of brutes with something left to do today, and on hover (or keyboard
+ *  focus) a menu of every brute with the top half of its look. Refreshed on every page change. */
+function MyBrutesNav() {
+  const { pathname } = useLocation();
+  const { data } = useApi(() => api.brutes(), [pathname]);
+  const count = data ? data.brutes.filter(hasSomethingToDo).length : 0;
+  return (
+    <div className="nav-menu">
+      <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span>
+        {count > 0 && <span className="nav-badge" aria-label={`${count} ${count === 1 ? "brute has" : "brutes have"} something to do`}>{count}</span>}
+      </NavLink>
+      {data && data.brutes.length > 0 && (
+        <ul className="brute-menu" aria-label="Your brutes">
+          {data.brutes.map((b) => (
+            <li key={b.id}>
+              <Link to={`/brutes/${b.id}`}>
+                <span className="brute-menu-face"><Portrait gfx={b.gfx} name={b.name} still /></span>
+                <span className="brute-menu-name">{b.name}<span className="muted small">Level {b.level}</span></span>
+                {hasSomethingToDo(b) && <span className="nav-badge" aria-label="Something to do">!</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The server-free build: the Lab, Tournaments and Guide, open to everyone, saving in the browser. */
+function StaticApp() {
+  return (
+    <div className="app">
+      <header className="masthead">
+        <Link to="/lab" className="wordmark">MyBrute<span>++</span></Link>
+        <nav aria-label="Main">
+          <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>
+          <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>
+          <NavLink to="/guide">Guide</NavLink>
+        </nav>
+        <div className="masthead-right"><LanguagePicker /></div>
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={<Navigate to="/lab" replace />} />
+          <Route path="/lab" element={<LabEntry />} />
+          <Route path="/lab/bench" element={<BenchPage />} />
+          <Route path="/lab/mobile" element={<MobileLabPage />} />
+          <Route path="/tournaments" element={<TournamentsPage />} />
+          <Route path="/guide" element={<GuidePage />} />
+          <Route path="/guide/:page" element={<GuidePage />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
 
 export function App() {
+  if (STATIC_SITE) return <StaticApp />;
+  return <ServerApp />;
+}
+
+function ServerApp() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   return (
@@ -23,9 +94,16 @@ export function App() {
       <header className="masthead">
         <Link to="/" className="wordmark">MyBrute<span>++</span></Link>
         <nav aria-label="Main">
-          <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span></NavLink>
-          <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>
+          {user ? <MyBrutesNav /> : <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span></NavLink>}
+          {user?.role === "admin" && <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>}
+          {user?.role === "admin" && <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>}
+          <NavLink to="/guide">Guide</NavLink>
           {user?.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
+        </nav>
+        {/* language and account stay on the right; every page link sits on the left, after the wordmark */}
+        <div className="masthead-right">
+          <ServerClock />
+          <LanguagePicker />
           {user ? (
             <span className="account">
               <span className="muted">{user.username}</span>
@@ -34,12 +112,17 @@ export function App() {
           ) : (
             <NavLink to="/login">Sign in</NavLink>
           )}
-        </nav>
+        </div>
       </header>
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/lab" element={<LabPage />} />
+          <Route path="/lab" element={<RequireAdmin><LabEntry /></RequireAdmin>} />
+          <Route path="/lab/bench" element={<RequireAdmin><BenchPage /></RequireAdmin>} />
+          <Route path="/lab/mobile" element={<RequireAdmin><MobileLabPage /></RequireAdmin>} />
+          <Route path="/tournaments" element={<RequireAdmin><TournamentsPage /></RequireAdmin>} />
+          <Route path="/guide" element={<GuidePage />} />
+          <Route path="/guide/:page" element={<GuidePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/brutes" element={<RequireAuth><MyBrutesPage /></RequireAuth>} />
@@ -48,6 +131,8 @@ export function App() {
           <Route path="/brutes/:id/fight" element={<RequireAuth><OpponentsPage /></RequireAuth>} />
           <Route path="/brutes/:id/level-up" element={<RequireAuth><LevelUpPage /></RequireAuth>} />
           <Route path="/brutes/:id/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />
+          <Route path="/brutes/:id/tournaments/:tid" element={<RequireAuth><TournamentPage /></RequireAuth>} />
+          <Route path="/brutes/:id/tournaments/:tid/watch/:round" element={<RequireAuth><TournamentWatchRedirect /></RequireAuth>} />
           <Route path="/fights/:fightId" element={<RequireAuth><FightPage /></RequireAuth>} />
           <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
             <Route index element={<AdminOverview />} />
@@ -78,7 +163,7 @@ function Home() {
       </p>
       <div className="row">
         <Link to={user ? "/brutes" : "/register"} className="btn play">{user ? "Go to my brutes" : "Create an account"}</Link>
-        <Link to="/lab" className="btn ghost light">Open the Laboratory</Link>
+        {user?.role === "admin" && <Link to="/lab" className="btn ghost light">Open the Laboratory</Link>}
       </div>
     </section>
   );
@@ -90,5 +175,21 @@ function NotFound() {
       <h1>There's nothing at this address.</h1>
       <p><Link to="/">Go to the start page</Link></p>
     </section>
+  );
+}
+
+// the server's day runs on Bordeaux time (DAILY_TIME_ZONE in apps/server/src/rules.ts): daily fights reset at its midnight
+const serverTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+
+function ServerClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <time className="server-clock muted" dateTime={now.toISOString()} title="Server time (Bordeaux). Daily fights come back at midnight.">
+      {serverTime.format(now)}
+    </time>
   );
 }

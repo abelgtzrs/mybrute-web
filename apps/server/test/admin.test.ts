@@ -40,7 +40,7 @@ describe("admin access", () => {
     const r = (await admin.call("GET", "/api/admin/overview")).body;
     expect(r.counts).toMatchObject({ users: 2, admins: 1, brutes: 1, fights: 0 });
     expect(r.topBrutes[0]).toMatchObject({ name: "Hero", level: 1, owner: { username: "alice" } });
-    expect(r.settings).toEqual({ maxBrutesDefault: 5, dailyFights: 10 });
+    expect(r.settings).toEqual({ maxBrutesDefault: 5, dailyFights: 10, maxImportLevel: 1 });
   });
 });
 
@@ -140,6 +140,13 @@ describe("managing brutes", () => {
     expect((await admin.call("POST", `/api/admin/brutes/${b.id}/xp`, { xp: -3 })).status).toBe(400);
   });
 
+  it("set XP follows the cap", async () => {
+    const { admin, b } = await setup();
+    await h.db.query("update brutes set level_ups = 19, bits = $2 where id = $1", [b.id, "000000"]);
+    const r = await admin.call("POST", `/api/admin/brutes/${b.id}/xp`, { xp: 500 });
+    expect(r.body.pendingLevelUp).toBe(false);
+  });
+
   it("gives back today's fights", async () => {
     const { admin, alice, b } = await setup();
     await h.db.query("update settings set value = '1' where key = 'daily_fights'");
@@ -149,6 +156,26 @@ describe("managing brutes", () => {
     expect((await alice.call("GET", `/api/brutes/${b.id}`)).body.brute.fightsLeft).toBe(0);
     await admin.call("POST", `/api/admin/brutes/${b.id}/reset-fights`);
     expect((await alice.call("GET", `/api/brutes/${b.id}`)).body.brute.fightsLeft).toBe(1);
+  });
+
+  it("refreshes today's tournament so the brute can enter again", async () => {
+    const { admin, alice, b } = await setup();
+    expect((await admin.call("POST", `/api/admin/brutes/${b.id}/reset-tournament`)).body.error).toBe("no_tournament");
+    expect((await alice.call("POST", `/api/brutes/${b.id}/tournament`)).status).toBe(200);
+    expect((await alice.call("POST", `/api/brutes/${b.id}/tournament`)).status).toBe(409);
+    expect((await admin.call("POST", `/api/admin/brutes/${b.id}/reset-tournament`)).status).toBe(200);
+    expect((await alice.call("GET", `/api/brutes/${b.id}`)).body.todayTournamentId).toBeNull();
+    expect((await alice.call("POST", `/api/brutes/${b.id}/tournament`)).status).toBe(200);
+  });
+
+  it("won't refresh a tournament whose win is waiting for Rank up (the brute would have nowhere to accept it)", async () => {
+    const { admin, alice, b } = await setup();
+    await h.db.query("update brutes set level_ups = 120, bits = $2 where id = $1", [b.id, "00".repeat(15)]);
+    const t = (await alice.call("POST", `/api/brutes/${b.id}/tournament`)).body.tournament;
+    await alice.call("POST", `/api/brutes/${b.id}/tournaments/${t.id}/open`, { all: true });
+    expect((await bruteRow(b.id)).rank_up_pending).toBe(true);
+    expect((await admin.call("POST", `/api/admin/brutes/${b.id}/reset-tournament`)).body.error).toBe("rank_up_pending");
+    expect((await alice.call("GET", `/api/brutes/${b.id}`)).body.rankUpTournamentId).toBe(t.id);
   });
 
   it("undoes the last level-up exactly: XP back, the same two options offered again", async () => {

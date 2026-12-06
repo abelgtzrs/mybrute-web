@@ -1,185 +1,203 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
-import {
-  INVENTORY_LANGS, buildParams, describe, extractStats, importPayload, newLabFight, randomSeed, runFight, validateSpec,
-  type Description, type FightSpec, type SpecBrute,
-} from "@mybrute/engine";
-import { registerEnd, swfUrl } from "../swf/ruffle";
-import { fightLayout } from "./teamLayout";
-import { CommitInput, parseIntStrict } from "../ui/CommitInput";
-import { ArenaPanel, type Playback } from "./ArenaPanel";
+// The desktop Laboratory: three columns (teams, editor, arena). All state and actions live in useLab;
+// this file is only the layout. The phone version is mobile/MobileLabPage.tsx.
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArenaPanel } from "./ArenaPanel";
+import { BatchPanel } from "./BatchPanel";
+import { ColumnResizers } from "./ColumnResizers";
 import { Bench } from "./Bench";
-import { BruteEditor } from "./BruteEditor";
+import { BruteEditor, LevelUps } from "./BruteEditor";
+import { FightFields } from "./FightFields";
 import { PayloadDialog } from "./PayloadDialog";
-import { initLab, labReducer } from "./state";
-import { useLabStore, type SavedBrute } from "./storage";
+import { ParametersDialog } from "./ParametersDialog";
 import { VersusBoard } from "./VersusBoard";
-
-/** Params meant to leave the app (copy/save) use the same conventions as the original lab folder. */
-const portable = (spec: FightSpec) => buildParams(spec, { mini: "mini_perso.swf", end: "javascript:()" });
-const fightLabel = (spec: FightSpec) => spec.brutes.map((b) => b.name).join(" vs ");
+import { editorTargets, useLab } from "./useLab";
+import { setLabLayout } from "./layoutChoice";
+import { portraitScale, useBruteSize } from "../ui/BruteSize";
 
 /** On narrow screens only one section shows at a time; wide screens show all three and ignore this. */
 type Panel = "teams" | "editor" | "arena";
-const PANELS: [Panel, string][] = [["teams", "Teams"], ["editor", "Brute"], ["arena", "Arena"]];
+const PANELS: [Panel, string][] = [
+  ["teams", "Teams"],
+  ["editor", "Brute"],
+  ["arena", "Arena"],
+];
 const PHONE = "(max-width: 699px)";
+const BESIDE = "(min-width: 1100px)";
 
 export function LabPage() {
-  // "Try a copy in the Lab" from a Classic cell passes the brute in the navigation state; it is only a copy
-  const location = useLocation();
-  const [state, dispatch] = useReducer(labReducer, (location.state as { brute?: SpecBrute } | null)?.brute, initLab);
-  const { spec, selected } = state;
-  const store = useLabStore();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [bench, setBench] = useState<SavedBrute[]>([]);
-  const reloadBench = useCallback(() => store.listBrutes().then(setBench, () => setBench([])), [store]);
-  useEffect(() => { void reloadBench(); }, [reloadBench]);
-  const [playback, setPlayback] = useState<Playback | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(() => (window.matchMedia(PHONE).matches ? "teams" : "editor"));
-  // picking or adding a brute opens it in the editor (matters when sections are shown one at a time)
-  const act = useCallback((a: Parameters<typeof dispatch>[0]) => {
-    dispatch(a);
-    if (a.type === "select" || a.type === "addBrute") setPanel("editor");
-  }, []);
-  const toastTimer = useRef<number>();
-
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
-  }, []);
-
-  // client.swf opens this URL when the fight animation ends (registered in an effect so StrictMode's remount re-registers it)
-  const [endUrl, setEndUrl] = useState("javascript:()");
+  const lab = useLab({ onShowEditor: () => setPanel("editor"), onShowArena: () => setPanel("arena") });
+  const { state, spec, dispatch, draft, selected } = lab;
+  const [dialogOpen, setDialogOpen] = useState(false);
+  // from 1100px the editor sits beside the arena, so the Arena tab is the one showing
+  const [editorBeside, setEditorBeside] = useState(() => window.matchMedia(BESIDE).matches);
   useEffect(() => {
-    const end = registerEnd(() => setPlayback((p) => (p ? { ...p, ended: true } : p)));
-    setEndUrl(end.url);
-    return end.dispose;
+    const mq = window.matchMedia(BESIDE);
+    const on = () => setEditorBeside(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
   }, []);
-
-  const descs = useMemo<(Description | null)[]>(
-    () => spec.brutes.map((b) => { try { return describe(b.id, b.levelUps, b.choices); } catch { return null; } }),
-    [spec.brutes],
-  );
-  const errors = useMemo(() => validateSpec(spec), [spec]);
-  const sim = useMemo(() => {
-    if (errors.length) return null;
-    try { return runFight(spec); } catch { return null; }
-  }, [spec, errors]);
-  const stats = useMemo(() => (sim ? extractStats(sim) : null), [sim]);
-  const problems = useMemo(() => {
-    const s = new Set<number>();
-    spec.brutes.forEach((b, i) => errors.some((e) => e.includes(b.name || `Brute ${b.id}`) || e.includes(String(b.id))) && s.add(i));
-    return s;
-  }, [spec.brutes, errors]);
-
-  const play = () => {
-    if (errors.length) return notify("Fix the problems listed under the arena first.");
-    const layout = fightLayout(spec);
-    setPlayback({ params: buildParams(spec, { mini: swfUrl(layout.mini), end: endUrl }) + layout.extra, swf: layout.swf, nonce: Date.now(), snapshot: JSON.stringify(spec), ended: false });
-    setPanel("arena");
-  };
-
-  const loadPayload = (params: string, label: string) => {
-    const { spec: loaded } = importPayload(params);
-    dispatch({ type: "load", spec: loaded, label });
-    setPlayback(null);
-    notify(`Opened ${label}.`);
-  };
-
-  const copyParams = () => {
-    if (errors.length) return notify("Fix the problems listed under the arena first.");
-    navigator.clipboard.writeText(portable(spec)).then(() => notify("Payload copied."), () => notify("Couldn't reach the clipboard."));
-  };
-
-  const savePayload = () => {
-    if (errors.length) return notify("Fix the problems listed under the arena first.");
-    const label = window.prompt("Name this fight", fightLabel(spec));
-    if (label === null) return;
-    store.savePayload(label.trim() || fightLabel(spec), portable(spec))
-      .then(() => notify(store.where === "account" ? "Fight saved to your account." : "Fight saved in this browser."), (e: Error) => notify(e.message));
-  };
-
-  const saveBrute = (b: SpecBrute) => {
-    const label = window.prompt("Name this saved brute", `${b.name}, level ${b.levelUps + 1}`);
-    if (label === null) return;
-    store.saveBrute(label.trim() || b.name, b)
-      .then(() => { void reloadBench(); notify("Brute saved to the bench."); }, (e: Error) => notify(e.message));
-  };
-
-  const applyBenchBrute = (b: SpecBrute, team: 0 | 1 | null) => {
-    if (team === null) {
-      const index = spec.brutes.findIndex((x) => x.id === b.id);
-      if (index < 0) return;
-      const { team: _keepTeam, ...rest } = structuredClone(b);
-      dispatch({ type: "updateBrute", index, patch: rest });
-      dispatch({ type: "select", index });
-      return notify(`Applied the saved state to ${b.name}.`);
-    }
-    dispatch({ type: "addBrute", brute: { ...structuredClone(b), team } });
-  };
-
-  const sel = selected !== null ? spec.brutes[selected] : undefined;
+  // the fight takes the whole workspace; Esc or the Collapse button brings the lab back
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const on = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(false);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [expanded]);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const [size] = useBruteSize();
+  const open = editorTargets(lab);
+  // the arena column shows either the single fight or the batch simulator; both stay mounted so neither loses its state
+  const [arenaMode, setArenaMode] = useState<"fight" | "batch">("fight");
 
   return (
-    <div className="lab">
+    <div className={lab.theme === "workbench" ? "lab" : "lab term"} data-theme={lab.theme} style={portraitScale(size)}>
       <div className="toolbar" role="toolbar" aria-label="Fight">
         <div className="toolbar-title">
           <h1>Laboratory</h1>
           <span className="muted">{state.sourceLabel}</span>
         </div>
         <div className="toolbar-actions">
-          <button type="button" className="btn ghost" onClick={() => { dispatch({ type: "load", spec: newLabFight(), label: "New fight" }); setPlayback(null); }}>New fight</button>
-          <button type="button" className="btn ghost" onClick={() => setDialogOpen(true)}>Open fight</button>
-          <button type="button" className="btn ghost" onClick={savePayload}>Save fight</button>
-          <button type="button" className="btn ghost" onClick={copyParams}>Copy payload</button>
+          <button type="button" className="btn ghost" onClick={lab.newFight}>
+            New fight
+          </button>
+          <button type="button" className="btn ghost" onClick={() => setDialogOpen(true)}>
+            Open fight
+          </button>
+          <button type="button" className="btn ghost" onClick={lab.savePayload}>
+            Save fight
+          </button>
+          <button type="button" className="btn ghost" onClick={lab.copyParams}>
+            Copy payload
+          </button>
+          <ParametersDialog spec={spec} descs={lab.descs} stats={lab.stats} pets={lab.pets} errors={lab.errors} dispatch={dispatch} />
+          {/* clears a remembered "desktop" choice, so phones go to the mobile Lab again */}
+          <Link to="/lab/mobile" className="btn ghost" onClick={() => setLabLayout(null)}>
+            Mobile Lab
+          </Link>
         </div>
         <div className="toolbar-fields">
-          <label>Seed
-            <span className="input-with-btn">
-              <CommitInput value={spec.seed} inputMode="numeric" onCommit={(t) => { const v = parseIntStrict(t); if (v === null) return "The seed is a whole number."; dispatch({ type: "setFight", patch: { seed: v } }); }} />
-              <button type="button" className="btn small ghost" onClick={() => dispatch({ type: "setFight", patch: { seed: randomSeed() } })}>Reroll</button>
-            </span>
-          </label>
-          <label>Arena
-            <CommitInput value={spec.arena} inputMode="numeric" className="short" onCommit={(t) => { const v = parseIntStrict(t); if (v === null || v < 0) return "Use 0 or more."; dispatch({ type: "setFight", patch: { arena: v } }); }} />
-          </label>
-          <label>Language
-            <select value={spec.lang} onChange={(e) => dispatch({ type: "setFight", patch: { lang: e.target.value } })}>
-              {[...new Set([spec.lang, ...INVENTORY_LANGS])].map((l) => <option key={l}>{l}</option>)}
-            </select>
-          </label>
-          <button type="button" className="btn play" onClick={play} disabled={errors.length > 0}>Play fight</button>
+          <VersusBoard
+            spec={spec}
+            descs={lab.descs}
+            selected={selected}
+            problems={lab.problems}
+            dispatch={lab.act}
+            editingSupport={draft?.kind === "support" ? draft.team : null}
+            onEditSupport={lab.editSupport}
+          />
+          <FightFields lab={lab} />
+          <button type="button" className="btn play" onClick={lab.play} disabled={lab.errors.length > 0}>
+            Play fight
+          </button>
         </div>
       </div>
 
-      <div className="workspace" data-panel={panel}>
+      <div className="workspace" data-panel={panel} data-expanded={expanded || undefined} ref={workspaceRef}>
+        <ColumnResizers workspace={workspaceRef} />
         <div className="col col-teams">
-          <VersusBoard spec={spec} descs={descs} selected={selected} problems={problems} dispatch={act} />
-          <Bench items={bench} takenIds={spec.brutes.map((b) => b.id)} onUse={applyBenchBrute}
-            where={store.where} onDelete={(key) => { store.deleteBrute(key).then(reloadBench, (e: Error) => notify(e.message)); }} />
+          {/* level-ups of the brute open in the editor; only the list scrolls */}
+          <section className="panel editor-tabs lab-levelups" aria-labelledby="levelups-title">
+            <h3 id="levelups-title" className="levelups-title">
+              Level-ups{open && <span className="muted"> {open.brute.name}</span>}
+            </h3>
+            {open?.desc ? (
+              <LevelUps brute={open.brute} desc={open.desc} originalLevelUps={open.original?.levelUps ?? open.brute.levelUps} update={open.update} />
+            ) : (
+              <p className="muted">Pick a brute to choose its level-ups.</p>
+            )}
+          </section>
+          <Bench
+            items={lab.bench}
+            takenIds={spec.brutes.map((b) => b.id)}
+            onUse={lab.applyBenchBrute}
+            onEdit={lab.editBench}
+            editing={draft?.kind === "bench" ? draft.item.key : null}
+            where={lab.store.where}
+            onNotify={lab.notify}
+            onImport={lab.importToBench}
+            onDelete={lab.deleteFromBench}
+          />
         </div>
         <div className="col col-editor">
-          {sel && selected !== null ? (
-            <BruteEditor key={selected} index={selected} brute={sel} original={state.originals[selected]} desc={descs[selected]} spec={spec} dispatch={dispatch} onSave={saveBrute} />
+          {open ? (
+            <BruteEditor
+              key={open.key}
+              brute={open.brute}
+              original={open.original}
+              desc={open.desc}
+              lang={spec.lang}
+              source={open.source}
+              takenIds={open.takenIds}
+              update={open.update}
+              onReset={open.onReset}
+              teamCount={open.teamCount}
+              onRemove={open.onRemove}
+              onClose={open.onClose}
+              saveTargets={open.saveTargets}
+              onSaveTo={lab.saveTo}
+            />
           ) : (
-            <section className="panel editor-empty"><p>Pick a brute to edit its level, choices, look and inventory.</p></section>
+            <section className="panel editor-empty">
+              <p>Pick a brute, a bench save or a support brute to edit it here.</p>
+            </section>
           )}
         </div>
         <div className="col col-arena">
-          <ArenaPanel spec={spec} descs={descs} sim={sim} stats={stats} errors={errors} playback={playback} onPlay={play} notify={notify} />
+          <div className="arena-tabs arena-modes" role="tablist" aria-label="Arena">
+            <button type="button" role="tab" aria-selected={arenaMode === "fight"} onClick={() => setArenaMode("fight")}>Fight</button>
+            <button type="button" role="tab" aria-selected={arenaMode === "batch"} onClick={() => setArenaMode("batch")}>Batch simulator</button>
+          </div>
+          <BatchPanel
+            hidden={arenaMode !== "batch"}
+            spec={spec}
+            errors={lab.errors}
+            notify={lab.notify}
+            onOpen={(seed) => {
+              dispatch({ type: "setFight", patch: { seed } });
+              setArenaMode("fight");
+            }}
+          />
+          <ArenaPanel
+            hidden={arenaMode !== "fight"}
+            spec={spec}
+            descs={lab.descs}
+            sim={lab.sim}
+            stats={lab.stats}
+            pets={lab.pets}
+            errors={lab.errors}
+            playback={lab.playback}
+            onPlay={lab.play}
+            notify={lab.notify}
+            expanded={expanded}
+            onToggleExpand={() => setExpanded((x) => !x)}
+          />
         </div>
       </div>
 
       <nav className="panel-tabs" aria-label="Lab sections">
         {PANELS.map(([key, label]) => (
-          <button key={key} type="button" data-for={key} aria-pressed={panel === key} onClick={() => setPanel(key)}>{label}</button>
+          <button
+            key={key}
+            type="button"
+            data-for={key}
+            aria-pressed={panel === key || (key === "arena" && editorBeside)}
+            onClick={() => {
+              setExpanded(false);
+              setPanel(key);
+            }}
+          >
+            {label}
+          </button>
         ))}
       </nav>
 
-      <PayloadDialog open={dialogOpen} store={store} onClose={() => setDialogOpen(false)} onLoad={loadPayload} />
-      <div className="toast" role="status" aria-live="polite">{toast}</div>
+      <PayloadDialog open={dialogOpen} store={lab.store} onClose={() => setDialogOpen(false)} onLoad={lab.loadPayload} />
+      <div className="toast" role="status" aria-live="polite">
+        {lab.toast}
+      </div>
     </div>
   );
 }

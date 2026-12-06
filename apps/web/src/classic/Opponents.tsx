@@ -1,9 +1,26 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { hexToChoices } from "@mybrute/engine";
 import { api, type Opponent } from "../api";
 import { Portrait } from "../swf/Portrait";
-import { AttributeRow, KitList } from "../ui/BruteKit";
+import { AdminBruteLabel, RankIcon } from "./Rank";
+import { KitList, XpBar } from "../ui/BruteKit";
+import { FightRow } from "./FightRow";
+import { InventoryControls, InventoryPanel, useInventorySettings } from "../ui/InventoryPanel";
 import { useApi } from "../useApi";
+
+// small line icons for the stat rows (24x24, drawn with the text colour)
+const icon = (d: string) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+const STATS: [keyof Opponent["attributes"], string, ReactNode][] = [
+  ["life", "Life (HP)", icon("M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z")],
+  ["strength", "Strength", icon("M12.4 13A5 5 0 0 1 22 15c0 3.9-4 7-9 7-4 0-8.2-.8-10.4-2.5-.4-.3-.6-.8-.6-1.4C2.1 12.7 2.6 2 10 2a3 3 0 0 1 3 2c0 1.1-.9 2-2 2H9M15 14a5 5 0 0 0-7.6 2M10 6.8C8 8 9.5 13 8 15")],
+  ["agility", "Agility", icon("M15 4.5a1.5 1.5 0 1 0 0-.01M7 21l3-6 3 2.5V22M5 12l3-3.5h5l2.5 4 3.5 1M10.5 15 9 9")],
+  ["speed", "Speed", icon("M3 7h9M2 12h7M4 17h5M13 5h8l-8 14h8")],
+];
+
+const SKIP_KEY = "mybrute.skipFights";
 
 export function OpponentsPage() {
   const { id = "" } = useParams();
@@ -14,12 +31,22 @@ export function OpponentsPage() {
   const list = useApi(() => api.opponents(id), [id, round]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // one language / owned-only setting for all eight inventories, shown once in the header
+  const inventory = useInventorySettings();
+  // skip: the fight is still run and logged on the server; the page just stays here instead of playing it
+  const [skip, setSkip] = useState(() => localStorage.getItem(SKIP_KEY) === "1");
+  const toggleSkip = (on: boolean) => { setSkip(on); localStorage.setItem(SKIP_KEY, on ? "1" : "0"); };
+  const [lastFightId, setLastFightId] = useState<string | null>(null);
 
   const fight = async (o: Opponent) => {
     setBusy(o.offerId); setError(null);
     try {
       const r = await api.fight(id, o.offerId);
-      nav(`/fights/${r.fightId}`);
+      if (!skip) return nav(`/fights/${r.fightId}`);
+      setLastFightId(r.fightId);
+      await cell.reload(); // new XP, fights left, streak and the fight at the top of the results
+      setRound((n) => n + 1); // the fought offer is used up: bring a fresh list, as a new visit would
+      setBusy(null);
     } catch (e) {
       setError((e as Error).message);
       setBusy(null);
@@ -28,18 +55,33 @@ export function OpponentsPage() {
 
   const b = cell.data?.brute;
   const blocked = b && (b.pendingLevelUp || b.fightsLeft === 0);
+  const last = cell.data?.recentFights.find((f) => f.id === lastFightId);
   return (
     <div className="page opponents">
       <header className="page-head">
         <div>
           <h1>Choose an opponent</h1>
-          {b && <span className="muted">{b.name}, level {b.level}. {b.fightsLeft} of {b.dailyFights} fights left today.</span>}
+          {b && <span className="muted"><RankIcon rank={b.rank} /> {b.name}{b.adminBrute && <> <AdminBruteLabel /></>}, level {b.level}. {b.fightsLeft} of {b.dailyFights} fights left today.</span>}
         </div>
         <div className="row">
+          <label className="skip-toggle"><input type="checkbox" checked={skip} onChange={(e) => toggleSkip(e.target.checked)} /> Skip fights</label>
+          <InventoryControls {...inventory} />
           <button type="button" className="btn ghost light" disabled={list.loading || !!busy} onClick={() => setRound((r) => r + 1)}>Find new opponents</button>
           <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
         </div>
       </header>
+      <div className="training">
+      {/* left quarter: your brute (look, XP, results, inventory, streak); the rest: the eight opponents */}
+      {b && cell.data && (
+        <aside className="panel training-brute" aria-label={b.name}>
+          <Portrait gfx={b.gfx} name={b.name} lazy={false} className="training-portrait" />
+          <h2 className="training-name">{b.name}</h2>
+          <p className="training-level">Level {b.level} · <strong>{cell.data.winStreak}</strong> win streak</p>
+          <XpBar xp={b.xp} required={b.xpRequired} banked={b.banked} />
+          <InventoryPanel brute={{ id: b.seedId, levelUps: b.levelUps, choices: hexToChoices(cell.data.bits, b.levelUps), name: b.name }} settings={inventory} />
+        </aside>
+      )}
+      <div className="training-opponents">
       {(error || list.error || cell.error) && <p className="page-status error" role="alert">{error ?? list.error?.message ?? cell.error?.message}</p>}
       {blocked && (
         <p className="page-status" role="status">
@@ -49,19 +91,54 @@ export function OpponentsPage() {
       <ul className="opponent-grid" aria-busy={list.loading}>
         {list.data?.opponents.map((o) => (
           <li key={o.offerId} className="panel opponent">
-            <Portrait gfx={o.gfx} name={o.name} flip className="opponent-portrait" />
-            <div className="opponent-text">
-              <h2 className="opponent-name">{o.name}</h2>
-              <span className="muted">Level {o.level}</span>
+            {/* left half: portrait + name + stats, then the kit, then Fight; right half: the inventory (inventory.swf). Both are still pictures: eight live players were too heavy */}
+            <div className="opponent-left">
+              <div className="opponent-box opponent-head">
+                <div className="opponent-portrait-box">
+                  <Portrait gfx={o.gfx} name={o.name} flip className="opponent-portrait" still />
+                </div>
+                <div className="opponent-id">
+                  <h2 className="opponent-name">{o.name}</h2>
+                  <span className="opponent-level">Level {o.level}</span>
+                </div>
+                <dl className="opponent-stats">
+                  {STATS.map(([key, label, icon]) => (
+                    <div key={key}><dt>{icon}{label}</dt><dd>{o.attributes[key]}</dd></div>
+                  ))}
+                </dl>
+              </div>
+              <div className="opponent-box opponent-kit">
+                {Object.values(o.kit).some((x) => x.length) ? <KitList kit={o.kit} hideEmpty /> : <p className="muted">No weapons or skills yet</p>}
+              </div>
+              <button type="button" className="btn play opponent-fight" disabled={!!busy || !!blocked} onClick={() => fight(o)}>
+                {busy === o.offerId ? "Fighting…" : `Fight ${o.name}`}
+              </button>
             </div>
-            <AttributeRow a={o.attributes} compact />
-            <KitList kit={o.kit} hideEmpty />
-            <button type="button" className="btn play" disabled={!!busy || !!blocked} onClick={() => fight(o)}>
-              {busy === o.offerId ? "Fighting…" : `Fight ${o.name}`}
-            </button>
+            <div className="opponent-box opponent-inv">
+              <InventoryPanel brute={{ id: o.seedId, levelUps: o.levelUps, choices: o.choices, name: o.name }} settings={inventory} still />
+            </div>
           </li>
         ))}
       </ul>
+      {cell.data && (
+        <section className="panel training-results" aria-labelledby="training-results-title">
+          <div className="section-head">
+            <h2 id="training-results-title">Fight results</h2>
+            <Link to={`/brutes/${id}/history`} className="small">All fights</Link>
+          </div>
+          {last && (
+            <p className={`training-last ${last.result}`} role="status">
+              {last.result === "win" ? "Won against" : last.result === "loss" ? "Lost to" : "Draw with"} <strong>{last.opponent.name}</strong>, +{last.xpAwarded} XP
+            </p>
+          )}
+          {cell.data.recentFights.length === 0 ? <p className="muted">No fights yet.</p> : (
+            <ul className="fight-list">{cell.data.recentFights.map((f) => <FightRow key={f.id} f={f} />)}</ul>
+          )}
+        </section>
+      )}
+      </div>
+      </div>
     </div>
   );
 }
+

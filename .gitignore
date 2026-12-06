@@ -11,3 +11,8 @@ apps/web/public/ruffle/
 apps/web/public/swf/team/
 .pgdata/
 .pgdata-test/
+LaBrute/
+legacy/
+graphify-out
+docs/
+/tools/tournoi/.haxe2

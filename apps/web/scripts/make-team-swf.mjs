@@ -29,7 +29,8 @@ const outDir = join(swfDir, "team");
 export const MINI_SIZES = [85, 70, 60, 50];
 
 const ORIGINALS = {
-  "client.swf": "6dfb99d5a2eb0a2e7f7a4498514057f61fb0ca166e5e2af42a5aac89de85a507",
+  // the repository's client.swf: the original with the N-brute Arena.checkDeaths patch and the rank-arena changes
+  "client.swf": "c30592255a8a72474556a87706f8016940afc6cc437d0fbc873da3fa6de9e848",
   "mini_perso.swf": "bf4a3ac17e3e70f5c4e0d88bbf93dad1ccb2162b680f93b98e91ce73ed29c513",
 };
 
@@ -89,33 +90,94 @@ function hudValue() {
   ]);
 }
 
+/**
+ * A linear scan of an ActionScript 2 block (function bodies sit inline, so no nesting logic is needed): every ActionPush
+ * with its items decoded (constants looked up), and every DefineFunction2 with where its code size is stored.
+ */
+function scanActions(body, from, to) {
+  const pushes = [], functions = [];
+  let constants = [], p = from;
+  while (p < to) {
+    const at = p, op = body[p++];
+    if (op < 0x80) continue;
+    const len = body.readUInt16LE(p);
+    p += 2;
+    const d = body.subarray(p, p + len);
+    if (op === 0x88) {
+      constants = [];
+      let q = 2;
+      for (let i = 0; i < d.readUInt16LE(0); i++) { let e = q; while (d[e]) e++; constants.push(d.toString("utf8", q, e)); q = e + 1; }
+    } else if (op === 0x96) {
+      const items = [];
+      let q = 0;
+      while (q < d.length) {
+        const type = d[q++];
+        if (type === 0) { let e = q; while (d[e]) e++; items.push({ str: d.toString("utf8", q, e) }); q = e + 1; }
+        else if (type === 8) items.push({ str: constants[d[q++]] });
+        else if (type === 9) { items.push({ str: constants[d.readUInt16LE(q)] }); q += 2; }
+        else if (type === 7) { items.push({ int: d.readInt32LE(q) }); q += 4; }
+        else if (type === 4) items.push({ reg: d[q++] });
+        else if (type === 5) { items.push({}); q += 1; }
+        else if (type === 1) { items.push({}); q += 4; }
+        else if (type === 6) { items.push({}); q += 8; }
+        else items.push({});
+      }
+      pushes.push({ at, len: 3 + len, items });
+    } else if (op === 0x8e) {
+      let q = 0;
+      while (d[q]) q++;
+      q++;
+      const params = d.readUInt16LE(q);
+      q += 5; // parameter count, register count, flags
+      for (let i = 0; i < params; i++) { q++; while (d[q]) q++; q++; }
+      functions.push({ at, sizeAt: p + q, size: d.readUInt16LE(q), start: p + len });
+    }
+    p += len;
+  }
+  for (const f of functions) f.end = f.start + f.size;
+  return { pushes, functions };
+}
+
+const sameItems = (items, wanted) => items.length === wanted.length && wanted.every((w, i) => Object.entries(w).every(([k, v]) => items[i][k] === v));
+
 function patchClient() {
   const swf = read("client.swf");
   const doAction = swf.tags.filter((t) => t.type === 12).reduce((a, b) => (a.len > b.len ? a : b));
   let body = Buffer.from(swf.body);
+  const { pushes, functions } = scanActions(body, doAction.start, doAction.start + doAction.len);
 
-  // The function2 that builds one HUD panel starts here; its code is 236 bytes. Check the bytes we rely on.
-  const FUNCTION = 261190, CODE_SIZE_AT = 261201;
-  const expectInt = (at, value) => { if (body.readInt32LE(at) !== value) throw new Error(`client.swf: unexpected bytes at ${at}`); };
-  if (body[FUNCTION] !== 0x8e || body.readUInt16LE(CODE_SIZE_AT) !== 236) throw new Error("client.swf: the HUD function is not where expected");
-  expectInt(261324, 64);    // push 64        (the step between a team's panels)
-  expectInt(261340, -100);  // push -100      (the _xscale before mirroring)
-  if (body[261328] !== OP.Mul || body[261362] !== OP.SetMember || body[261363] !== ACTION_PUSH) throw new Error("client.swf: the HUD code differs from the original");
+  // Find the HUD code by what it does (the offsets differ between builds of client.swf): the statement
+  //   panel._xscale = -100 * (2 * team - 1)     i.e.  push reg4, "_xscale", -100, reg2, 2 ; Mul ; push 1 ; Sub ; Mul ; SetMember
+  // preceded by  panel._y = 4 + count * 64  (a `push 64` just before it, followed by Mul).
+  const xscale = pushes.filter((p) => sameItems(p.items, [{ reg: 4 }, { str: "_xscale" }, { int: -100 }, { reg: 2 }, { int: 2 }]));
+  if (xscale.length !== 1) throw new Error(`client.swf: expected one HUD _xscale statement, found ${xscale.length}`);
+  const x = xscale[0];
+  const step = pushes.filter((p) => p.at < x.at && x.at - p.at < 200 && sameItems(p.items, [{ int: 64 }])).pop();
+  if (!step || body[step.at + step.len] !== OP.Mul) throw new Error("client.swf: the HUD's `push 64` step isn't where expected");
+  const afterMul = x.at + x.len + 1;                                            // after Mul: push 1 ; Sub ; Mul ; SetMember
+  const setMember = afterMul + 8 + 2;
+  if (body[x.at + x.len] !== OP.Mul || body[afterMul] !== ACTION_PUSH || body.readUInt16LE(afterMul + 1) !== 5 || body[afterMul + 8] !== 0x0b || body[afterMul + 9] !== OP.Mul || body[setMember] !== OP.SetMember) {
+    throw new Error("client.swf: the HUD _xscale statement differs from the original");
+  }
+  // the function2 around it must be a top-level one (so that only its own code size and the tag length change)
+  const around = functions.filter((f) => f.start <= x.at && x.at < f.end);
+  if (around.length !== 1 || body[around[0].at] !== 0x8e) throw new Error("client.swf: the HUD function is nested or missing");
+  const fn = around[0];
 
   const hud = hudValue();
   const mul = Buffer.from([OP.Mul]);
   // applied from the highest offset down so the earlier offsets stay valid
   const edits = [
     // after the _xscale assignment: _yscale = 100 * _root.hud
-    [261363, Buffer.concat([pushItems({ reg: 4 }, "_yscale", 100), hud, mul, Buffer.from([OP.SetMember])])],
+    [setMember + 1, Buffer.concat([pushItems({ reg: 4 }, "_yscale", 100), hud, mul, Buffer.from([OP.SetMember])])],
     // _xscale = (-100 * (2 * team - 1)) * _root.hud
-    [261362, Buffer.concat([hud, mul])],
+    [setMember, Buffer.concat([hud, mul])],
     // _y = 4 + count * (64 * _root.hud)
-    [261328, Buffer.concat([hud, mul])],
+    [step.at + step.len, Buffer.concat([hud, mul])],
   ];
   let added = 0;
   for (const [at, bytes] of edits) { body = Buffer.concat([body.subarray(0, at), bytes, body.subarray(at)]); added += bytes.length; }
-  body.writeUInt16LE(236 + added, CODE_SIZE_AT);
+  body.writeUInt16LE(fn.size + added, fn.sizeAt);
   body.writeUInt32LE(doAction.len + added, doAction.offset + 2);
   write(join(outDir, "client-team.swf"), swf, body);
 }

@@ -4,7 +4,7 @@
 //   { _mini, _seed, _p0, _p1, _glads: [{ _bits, _n, _s, _t, _gfx, _lvl }], _arena, _end }
 // This module only builds/reads that structure with the original codec (labrute.js).
 import { FightAPI, LaBrute, type EngineInput, type EngineResult, type HxNode } from "./vendor";
-import { bitsToHex, hexToChoices, isValidSeedId, normalizeChoices, type Choice } from "./progression";
+import { bitsToHex, hexToChoices, isValidSeedId, MAX_LAB_LEVEL, normalizeChoices, type Choice } from "./progression";
 import { isValidGfx } from "./gfx";
 
 export interface SpecBrute {
@@ -32,6 +32,13 @@ export interface FightSpec {
   /** language passed to client.swf */
   lang: string;
 }
+
+// client.swf draws arenas 0-2 itself. From 3 on, its background frame is empty (tools/client-swf) and the page
+// draws the rank's arena image behind the player instead: arena 3 = rank 0, arena 4 = rank 1, ...
+export const FIRST_RANK_ARENA = 3;
+export const rankArena = (rank: number) => FIRST_RANK_ARENA + rank;
+/** The rank whose image the page draws for this arena, or null when client.swf draws the background itself. */
+export const arenaRank = (arena: number): number | null => (arena >= FIRST_RANK_ARENA ? arena - FIRST_RANK_ARENA : null);
 
 export interface BuildOptions {
   /** URL of mini_perso.swf as client.swf will resolve it */
@@ -167,7 +174,7 @@ export function validateSpec(spec: FightSpec): string[] {
   spec.brutes.forEach((b) => {
     const who = b.name || `Brute ${b.id}`;
     claim(b.id, who);
-    if (!Number.isInteger(b.levelUps) || b.levelUps < 0 || b.levelUps > 499) errors.push(`${who}: level must be between 1 and 500.`);
+    if (!Number.isInteger(b.levelUps) || b.levelUps < 0 || b.levelUps >= MAX_LAB_LEVEL) errors.push(`${who}: level must be between 1 and ${MAX_LAB_LEVEL}.`);
     if (!isValidGfx(b.gfx)) errors.push(`${who}: appearance needs 16 numbers separated by semicolons.`);
     if (b.choices.length < b.levelUps) errors.push(`${who}: missing level-up choices.`);
   });
