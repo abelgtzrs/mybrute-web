@@ -48,6 +48,7 @@ export function InventoryBoard({ kit, label, lang = "en", ownedOnly = false }: {
       <svg
         className="inventory-art inventory-swf"
         viewBox={`0 0 ${LAYOUT.width * 20} ${LAYOUT.height * 20}`}
+        preserveAspectRatio="xMidYMin meet"
         role="group"
         aria-label={label}
         onPointerOver={show}

@@ -7,6 +7,7 @@ import { config } from "./config";
 import { isUniqueViolation, withTx, type Db } from "./db";
 import { badRequest, conflict, forbidden, tooMany, unauthorized } from "./errors";
 import { PASSWORD_RULES, USERNAME_RULES } from "./rules";
+import { bruteLimit } from "./feed";
 
 export type Role = "player" | "admin";
 export interface SessionUser { id: string; username: string; role: Role }
@@ -138,11 +139,8 @@ export async function authPlugin(app: FastifyInstance, opts: { db: Db }) {
 
   app.get("/api/auth/me", async (req) => {
     if (!req.user) return { user: null };
-    const r = await db.query<{ count: string; max_brutes: number }>(
-      `select (select count(*) from brutes where owner_id = $1) as count,
-              coalesce((select max_brutes from users where id = $1), (select (value)::int from settings where key = 'max_brutes_default')) as max_brutes`,
-      [req.user.id]);
-    return { user: { ...req.user, bruteCount: Number(r.rows[0].count), maxBrutes: r.rows[0].max_brutes } };
+    const r = await db.query<{ count: string }>("select count(*) as count from brutes where owner_id = $1", [req.user.id]);
+    return { user: { ...req.user, bruteCount: Number(r.rows[0].count), maxBrutes: await bruteLimit(db, req.user.id) } };
   });
 
   // expired sessions are cleaned up opportunistically

@@ -7,13 +7,19 @@ beforeAll(async () => { h = await harness(); });
 afterAll(async () => { await h.app.close(); await h.db.end(); });
 beforeEach(async () => { await reset(h.db); });
 
+const raise = (id: string, levelUps: number) => h.db.query("update brutes set level_ups = $2, bits = $3 where id = $1", [id, levelUps, "00".repeat(Math.ceil(levelUps / 8))]);
+const TOURNAMENT_LEVEL_UPS = 9; // level 10: tournaments open there
+
+/** A player with one brute at level 10, so it can enter tournaments. */
 async function setup(name = "Hero", seedId = 18327968) {
   const p = await Player.register(h.app, "alice");
   const b = await p.newBrute(name, seedId);
+  await raise(b.id, TOURNAMENT_LEVEL_UPS);
   return { p, b };
 }
 const bruteRow = async (id: string) => (await h.db.query("select * from brutes where id = $1", [id])).rows[0];
-const raise = (id: string, levelUps: number) => h.db.query("update brutes set level_ups = $2, bits = $3 where id = $1", [id, levelUps, "00".repeat(Math.ceil(levelUps / 8))]);
+/** A level-10 brute in rank 22 (NPCs level 192–200, gate open): it loses its first round. */
+const sureLoser = (id: string) => h.db.query("update brutes set rank = 22, gate_open = true where id = $1", [id]);
 const enter = (p: Player, id: string) => p.call("POST", `/api/brutes/${id}/tournament`);
 const open = (p: Player, id: string, tid: string, body: unknown = {}) => p.call("POST", `/api/brutes/${id}/tournaments/${tid}/open`, body);
 const list = async (p: Player, id: string) => (await p.call("GET", `/api/brutes/${id}/tournaments`)).body;
@@ -53,8 +59,22 @@ describe("entering", () => {
 
     // two requests at once: exactly one gets in
     const other = await p.newBrute("Other");
+    await raise(other.id, TOURNAMENT_LEVEL_UPS);
     const both = await Promise.all([enter(p, other.id), enter(p, other.id)]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it("opens at level 10, and only once the rank's gate is reached", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 8); // level 9
+    expect((await enter(p, b.id)).body.error).toBe("tournament_locked");
+    await raise(b.id, 60); // level 61
+    await h.db.query("update brutes set rank = 7 where id = $1", [b.id]); // Haemogoblin: gate 66
+    const closed = await enter(p, b.id);
+    expect([closed.status, closed.body.error, closed.body.message]).toEqual([409, "gate_closed", "Reach level 66 to enter Haemogoblin tournaments."]);
+    await raise(b.id, 65); // level 66
+    expect((await enter(p, b.id)).status).toBe(200);
+    expect((await bruteRow(b.id)).gate_open).toBe(true);
   });
 
   it("refuses entry while a level-up is waiting", async () => {
@@ -77,13 +97,13 @@ describe("entering", () => {
     expect(oldRow.rounds_opened).toBe(4);
     expect(await tournamentFights()).toBe(4);
     const row = await bruteRow(b.id);
-    expect([row.xp, row.rank_titles, row.rank_up_pending]).toEqual([13, 0, true]);
+    expect([row.xp, row.rank_titles, row.rank_up_pending]).toEqual([3 * 2 + 10, 0, true]);
     expect((await p.call("GET", `/api/brutes/${b.id}`)).body.rankUpTournamentId).toBe(old.id);
     expect((await p.call("POST", `/api/brutes/${b.id}/rank-up`)).status).toBe(200);
     const fresh = await enter(p, b.id);
     expect(fresh.status).toBe(200);
-    // the new tournament uses the division the rank up gave
-    expect(fresh.body.tournament.size).toBe(32);
+    // the new tournament uses the division the rank up gave (division II still has 16 brutes)
+    expect(fresh.body.tournament.size).toBe(16);
     expect(fresh.body.tournament.roundsOpened).toBe(0);
   });
 });
@@ -135,14 +155,15 @@ describe("hiding and opening", () => {
     expect(rest.body.fightIds).toHaveLength(3);
     expect(rest.body.tournament).toMatchObject({ finished: true, champion: true, roundsOpened: 4, next: null });
     const row = await bruteRow(b.id);
-    expect([row.xp, row.rank_titles, row.rank_up_pending]).toEqual([13, 0, true]);
+    // three rounds at 2 XP, then the final pays the 10 XP title instead of its 2
+    expect([row.xp, row.rank_titles, row.rank_up_pending]).toEqual([16, 0, true]);
     expect((await list(p, b.id)).items[0].placing).toBe("Champion");
     expect(rest.body.tournament.placing).toBe("Champion"); // the view and the list share one wording
 
     const again = await open(p, b.id, t.id, { all: true });
     expect(again.status).toBe(200);
     expect(again.body.fightIds).toEqual([]);
-    expect((await bruteRow(b.id)).xp).toBe(13);
+    expect((await bruteRow(b.id)).xp).toBe(16);
     expect(await tournamentFights()).toBe(4);
   });
 
@@ -153,7 +174,7 @@ describe("hiding and opening", () => {
     const both = await Promise.all([open(p, b.id, t.id, { all: true }), open(p, b.id, t.id, { all: true })]);
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     expect(both.map((r) => r.body.fightIds.length).sort()).toEqual([0, 4]);
-    expect((await bruteRow(b.id)).xp).toBe(13);
+    expect((await bruteRow(b.id)).xp).toBe(16);
     expect(await tournamentFights()).toBe(4);
   });
 
@@ -205,51 +226,56 @@ describe("rewards", () => {
     expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([0, 0, true]);
     const cell = (await p.call("GET", `/api/brutes/${b.id}`)).body;
     expect(cell.rankUpTournamentId).toBe(t.id);
-    expect(cell.brute.rank.next).toEqual({ name: "Padawan", division: 1 });
+    expect(cell.brute.rank.next).toMatchObject({ name: "Padawan", division: 1 });
     // no tournament until the rank up is accepted
     await h.db.query("update classic_tournaments set day = day - 1 where id = $1", [t.id]);
     expect((await enter(p, b.id)).body.error).toBe("rank_up_pending");
     const r = await p.call("POST", `/api/brutes/${b.id}/rank-up`);
-    expect(r.body.rank).toEqual({ name: "Padawan", division: 1 });
+    expect(r.body.rank).toMatchObject({ name: "Padawan", division: 1 });
+    expect((await bruteRow(b.id)).capsule_charges).toBe(0); // a division up earns no charge
     row = await bruteRow(b.id);
     expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([0, 1, false]);
     expect((await p.call("GET", `/api/brutes/${b.id}`)).body.rankUpTournamentId).toBeNull();
     expect((await p.call("POST", `/api/brutes/${b.id}/rank-up`)).body.error).toBe("no_rank_up");
   });
 
-  it("Rank up from the top division moves to the next rank's division I", async () => {
+  it("Rank up from the last division moves to the next rank's division I and earns a capsule charge", async () => {
     const { p, b } = await setup();
     await raise(b.id, SURE_WIN);
     await h.db.query("update brutes set rank_titles = 2 where id = $1", [b.id]);
     const t = (await enter(p, b.id)).body.tournament;
-    expect([t.size, t.totalRounds]).toEqual([64, 6]);
+    expect([t.size, t.totalRounds]).toEqual([32, 5]);
     await open(p, b.id, t.id, { all: true });
-    expect((await bruteRow(b.id)).xp).toBe(6 * 2 + 15);
-    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.rank.next).toEqual({ name: "Finger Flicker", division: 0 });
+    expect((await bruteRow(b.id)).xp).toBe(4 * 2 + 10);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.rank.next).toMatchObject({ name: "Finger Flicker", division: 0 });
     const r = await p.call("POST", `/api/brutes/${b.id}/rank-up`);
-    expect(r.body.rank).toEqual({ name: "Finger Flicker", division: 0 });
+    expect(r.body.rank).toMatchObject({ rank: 1, name: "Finger Flicker", division: 0 });
     const row = await bruteRow(b.id);
-    expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([1, 0, false]);
+    expect([row.rank, row.rank_titles, row.rank_up_pending, row.capsule_charges, row.gate_open]).toEqual([1, 0, false, 1, true]);
     expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.rank.bracketSize).toBe(16);
   });
 
-  it("rank 11 keeps counting titles and pays at most 25", async () => {
+  it("a rank up below the new rank's gate leaves it closed", async () => {
     const { p, b } = await setup();
-    await raise(b.id, SURE_WIN);
-    await h.db.query("update brutes set rank = 11, rank_titles = 7 where id = $1", [b.id]);
-    const t = (await enter(p, b.id)).body.tournament;
-    expect(t.size).toBe(256);
-    await open(p, b.id, t.id, { all: true });
-    let row = await bruteRow(b.id);
-    expect([row.rank, row.rank_titles, row.rank_up_pending, row.xp]).toEqual([11, 7, true, 8 * 2 + 25]);
+    await h.db.query("update brutes set rank_titles = 2, rank_up_pending = true where id = $1", [b.id]); // level 10, Finger Flicker gate 15
+    await p.call("POST", `/api/brutes/${b.id}/rank-up`);
+    expect((await enter(p, b.id)).body.error).toBe("gate_closed");
+  });
+
+  it("the top rank counts titles forever; every 10th is a legend tier and a charge, up to 5 charges", async () => {
+    const { p, b } = await setup();
+    await h.db.query("update brutes set rank = 23, rank_titles = 9, rank_up_pending = true, capsule_charges = 4 where id = $1", [b.id]);
     const r = await p.call("POST", `/api/brutes/${b.id}/rank-up`);
-    expect(r.body.rank).toEqual({ name: "Brutal Legend", division: 8 });
-    row = await bruteRow(b.id);
-    expect([row.rank, row.rank_titles, row.rank_up_pending]).toEqual([11, 8, false]);
+    expect(r.body.rank).toMatchObject({ rank: 23, tier: 1, division: 0, bracketSize: 16 });
+    expect([(await bruteRow(b.id)).rank_titles, (await bruteRow(b.id)).capsule_charges]).toEqual([10, 5]);
+    await h.db.query("update brutes set rank_titles = 19, rank_up_pending = true where id = $1", [b.id]);
+    await p.call("POST", `/api/brutes/${b.id}/rank-up`);
+    expect((await bruteRow(b.id)).capsule_charges).toBe(5);
   });
 
   it("a knocked-out brute keeps XP for its wins and gains no title", async () => {
-    const { p, b } = await setup(); // level 1 against level 10–15 NPCs
+    const { p, b } = await setup();
+    await sureLoser(b.id);
     const t = (await enter(p, b.id)).body.tournament;
     const r = await open(p, b.id, t.id, { all: true });
     expect(r.body.tournament).toMatchObject({ finished: true, champion: false, roundsOpened: 1 });
@@ -279,6 +305,7 @@ describe("the bracket", () => {
 
   it("a knocked-out brute reveals the rest of the bracket", async () => {
     const { p, b } = await setup();
+    await sureLoser(b.id);
     const t = (await enter(p, b.id)).body.tournament;
     const r = (await open(p, b.id, t.id)).body.tournament;
     expect(r.finished).toBe(true);
@@ -333,54 +360,138 @@ describe("training-only records", () => {
 
 describe("time capsule", () => {
   const capsule = (p: Player, id: string, level: number) => p.call("POST", `/api/brutes/${id}/time-capsule`, { level });
-  // a brute at its cap (level 20) with known choices and one level_ups row per choice
-  async function atCap(id: string) {
-    const choices = Array.from({ length: 19 }, (_, i) => (i % 3 === 0 ? 1 : 0)) as Choice[];
-    await h.db.query("update brutes set level_ups = 19, bits = $2 where id = $1", [id, bitsToHex(choices, 19)]);
-    for (let i = 0; i < 19; i++) {
+  const undo = (p: Player, id: string) => p.call("POST", `/api/brutes/${id}/time-capsule/undo`);
+  const fight = async (p: Player, id: string) => {
+    const offer = (await p.call("POST", `/api/brutes/${id}/opponents`)).body.opponents[0];
+    return p.call("POST", `/api/brutes/${id}/fights`, { offerId: offer.offerId });
+  };
+  // a level-30 brute with known choices and one level_ups row per choice
+  async function level30(id: string, charges = 1) {
+    const choices = Array.from({ length: 29 }, (_, i) => (i % 3 === 0 ? 1 : 0)) as Choice[];
+    await h.db.query("update brutes set level_ups = 29, bits = $2, capsule_charges = $3 where id = $1", [id, bitsToHex(choices, 29), charges]);
+    for (let i = 0; i < 29; i++) {
       await h.db.query("insert into level_ups (brute_id, idx, choice, options, xp_spent) values ($1, $2, $3, '[]', 2)", [id, i, choices[i]]);
     }
     return choices;
   }
 
-  it("rewinds to the chosen level, keeps banked XP and the choices before it", async () => {
+  it("rewinds up to 10 levels per charge, keeps the choices before, and holds level-ups until the undo window ends", async () => {
     const { p, b } = await setup();
-    const choices = await atCap(b.id);
+    const choices = await level30(b.id, 2);
     await h.db.query("update brutes set xp = 300, rank_titles = 2 where id = $1", [b.id]);
-    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.capsule).toEqual({ maxTarget: 15 });
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.capsule).toMatchObject({ charges: 2, maxLevels: 20, undo: null });
+    expect((await capsule(p, b.id, 9)).status).toBe(400); // 21 levels needs 3 charges
 
-    const r = await capsule(p, b.id, 5);
-    expect(r.status).toBe(200);
+    expect((await capsule(p, b.id, 15)).status).toBe(200); // 15 levels: 2 charges
     const row = await bruteRow(b.id);
-    expect([row.level_ups, row.xp, row.pending_level_up, row.rank, row.rank_titles]).toEqual([4, 300, true, 0, 2]);
-    expect(hexToChoices(row.bits, 4)).toEqual(choices.slice(0, 4));
-    expect(Number((await h.db.query("select count(*) c from level_ups where brute_id = $1 and idx >= 4", [b.id])).rows[0].c)).toBe(0);
-    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.capsule).toBeNull();
+    // no XP refund; rank, divisions and the gate stay; level-ups wait while the rewind can be undone
+    expect([row.level_ups, row.xp, row.pending_level_up, row.rank, row.rank_titles, row.capsule_charges, row.boost_until_level])
+      .toEqual([14, 300, false, 0, 2, 0, 30]);
+    expect(hexToChoices(row.bits, 14)).toEqual(choices.slice(0, 14));
+    expect(Number((await h.db.query("select count(*) c from level_ups where brute_id = $1 and idx >= 14", [b.id])).rows[0].c)).toBe(0);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.capsule).toMatchObject({ charges: 0, undo: { fromLevel: 30, toLevel: 15, charges: 2 } });
+    expect((await capsule(p, b.id, 10)).body.error).toBe("capsule_held");
+
+    // the next day the window has closed and the held level-up is released
+    await h.db.query("update brutes set capsule_hold_day = capsule_hold_day - 1 where id = $1", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.pendingLevelUp).toBe(true);
+    expect((await undo(p, b.id)).body.error).toBe("no_rewind");
   });
 
-  it("refuses below the cap, above cap minus 5, and for admin brutes", async () => {
+  it("doubles XP below the return level", async () => {
     const { p, b } = await setup();
-    await raise(b.id, 18); // level 19, one short of the cap
-    const early = await capsule(p, b.id, 5);
-    expect([early.status, early.body.error]).toEqual([409, "capsule_unavailable"]);
+    await level30(b.id);
+    await capsule(p, b.id, 25);
+    await h.db.query("update brutes set capsule_hold_day = null where id = $1", [b.id]); // window closed
+    expect((await fight(p, b.id)).status).toBe(200);
+    expect([1 * 2, 2 * 2]).toContain((await bruteRow(b.id)).xp); // a loss pays 1, a win 2, both doubled
+  });
 
-    await raise(b.id, 19);
-    expect((await capsule(p, b.id, 16)).status).toBe(400);
+  it("undo restores the brute, its charges and boost, and removes XP earned meanwhile", async () => {
+    const { p, b } = await setup();
+    const choices = await level30(b.id);
+    await h.db.query("update brutes set xp = 7 where id = $1", [b.id]);
+    await capsule(p, b.id, 21);
+    expect((await fight(p, b.id)).status).toBe(200); // fights are allowed and their XP counts...
+    expect((await bruteRow(b.id)).xp).toBeGreaterThan(7);
+    expect((await undo(p, b.id)).body).toEqual({ ok: true, level: 30 });
+    const row = await bruteRow(b.id);
+    expect([row.level_ups, row.xp, row.capsule_charges, row.boost_until_level, row.capsule_hold_day]).toEqual([29, 7, 1, null, null]);
+    expect(hexToChoices(row.bits, 29)).toEqual(choices);
+    expect(Number((await h.db.query("select count(*) c from level_ups where brute_id = $1", [b.id])).rows[0].c)).toBe(29);
+    expect((await p.call("GET", `/api/brutes/${b.id}/time-capsule`)).body.rewinds).toEqual([]); // undone rewinds leave the journal
+    expect((await undo(p, b.id)).body.error).toBe("no_rewind");
+  });
+
+  it("entering a tournament ends the undo window, and the gate stays open after a rewind", async () => {
+    const { p, b } = await setup();
+    await level30(b.id);
+    await h.db.query("update brutes set rank = 2, gate_open = true where id = $1", [b.id]); // Plaster Puller: gate 24
+    expect((await capsule(p, b.id, 20)).status).toBe(200); // now below the gate
+    expect((await enter(p, b.id)).status).toBe(200); // the gate stays open for the rest of the rank
+    expect((await undo(p, b.id)).body.error).toBe("no_rewind");
+    expect((await bruteRow(b.id)).capsule_hold_day).toBeNull();
+  });
+
+  it("the journal shows removed picks next to today's, and attributes before and now", async () => {
+    const { p, b } = await setup();
+    await level30(b.id);
+    await capsule(p, b.id, 28);
+    const j = (await p.call("GET", `/api/brutes/${b.id}/time-capsule`)).body;
+    expect(j.rewinds).toHaveLength(1);
+    expect(j.rewinds[0]).toMatchObject({ fromLevel: 30, toLevel: 28, charges: 1 });
+    expect(j.rewinds[0].levels.map((l: { level: number; now: unknown }) => [l.level, l.now])).toEqual([[29, null], [30, null]]);
+    expect(j.rewinds[0].levels[0].before).toBeTruthy();
+    expect(j.attributesNow.life).toBeLessThanOrEqual(j.rewinds[0].attributesBefore.life);
+    const bob = await Player.register(h.app, "bob");
+    expect((await bob.call("GET", `/api/brutes/${b.id}/time-capsule`)).status).toBe(404);
+  });
+
+  it("refuses without a charge and below level 1", async () => {
+    const { p, b } = await setup();
+    await level30(b.id, 0);
+    expect((await capsule(p, b.id, 25)).body.error).toBe("capsule_unavailable");
+    await h.db.query("update brutes set capsule_charges = 5 where id = $1", [b.id]);
     expect((await capsule(p, b.id, 0)).status).toBe(400);
+    expect((await capsule(p, b.id, 30)).status).toBe(400);
+    expect((await capsule(p, b.id, 1)).status).toBe(200);
+  });
 
-    await h.db.query("update brutes set admin_brute = true where id = $1", [b.id]);
-    const admin = await capsule(p, b.id, 5);
-    expect([admin.status, admin.body.error]).toEqual([409, "capsule_unavailable"]);
+  it("gives a brute with no charge one after 14 days without a title", async () => {
+    const { p, b } = await setup();
+    await h.db.query("update brutes set capsule_clock_at = now() - interval '13 days 23 hours' where id = $1", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.capsule.charges).toBe(0);
+    await h.db.query("update brutes set capsule_clock_at = now() - interval '14 days 1 minute' where id = $1", [b.id]);
+    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.capsule.charges).toBe(1);
   });
 
   it("an unopened tournament keeps its snapshot after a rewind", async () => {
     const { p, b } = await setup();
     await raise(b.id, 19);
+    await h.db.query("update brutes set capsule_charges = 1 where id = $1", [b.id]);
     const t = (await enter(p, b.id)).body.tournament;
-    expect((await capsule(p, b.id, 5)).status).toBe(200);
+    expect((await capsule(p, b.id, 15)).status).toBe(200);
     await open(p, b.id, t.id, { all: true });
     const fights = (await h.db.query("select spec from fights where tournament_id = $1", [t.id])).rows;
     expect(fights.length).toBeGreaterThan(0);
     for (const f of fights) expect(f.spec.brutes[0].levelUps).toBe(19);
+  });
+});
+
+describe("launch migration", () => {
+  it("keeps ranks, caps old titles one below the rank's divisions, recomputes level-ups and gates, gives one charge", async () => {
+    const { classicProgression } = await import("../src/migrate");
+    const { withTx } = await import("../src/db");
+    const { p, b } = await setup();
+    const other = await p.newBrute("Legend");
+    // an old Brutal Legend at level 200 with 9 titles and 300 banked XP; the hero is at rank 0 with 2 titles, level 10
+    await h.db.query("update brutes set rank = 11, rank_titles = 9, level_ups = 199, bits = $2, xp = 300, pending_level_up = false where id = $1",
+      [other.id, "00".repeat(25)]);
+    await h.db.query("update brutes set rank_titles = 2 where id = $1", [b.id]);
+    await withTx(h.db, classicProgression);
+    const legend = await bruteRow(other.id);
+    expect([legend.rank, legend.rank_titles, legend.pending_level_up, legend.gate_open, legend.capsule_charges]).toEqual([11, 6, true, true, 1]);
+    const hero = await bruteRow(b.id);
+    expect([hero.rank, hero.rank_titles, hero.pending_level_up, hero.gate_open, hero.capsule_charges]).toEqual([0, 2, false, true, 1]);
   });
 });

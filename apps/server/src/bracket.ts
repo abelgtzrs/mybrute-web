@@ -3,10 +3,12 @@ import {
   bitsToHex, extractStats, hexToChoices, randomGfx, rankArena, runFight, withArmorGfx,
   type Choice, type FighterStats, type FightSpec,
 } from "@mybrute/engine";
-import { RANKS } from "./rules";
+import type { NpcTypeName } from "./classic-config";
+import { bracketTypes, npcChoices } from "./npcs";
+import { npcRange, RANKS } from "./rules";
 
 export interface Snapshot { seedId: number; name: string; gfx: string; levelUps: number; bits: string }
-export interface Npc { seedId: number; name: string; gfx: string; levelUps: number; bits: string }
+export interface Npc { seedId: number; name: string; gfx: string; levelUps: number; bits: string; type?: NpcTypeName } // type: absent on rows from before NPC types
 export interface BracketRound {
   opponent: Npc; spec: FightSpec; result: "win" | "loss"; events: number;
   playerStats: FighterStats; opponentStats: FighterStats;
@@ -27,21 +29,24 @@ export function decideFight(spec: FightSpec): { spec: FightSpec; win: 0 | 1; eve
   return { spec, win: (spec.seed & 1) as 0 | 1, events: r.history.length, stats: extractStats(r) };
 }
 
-/** Makes size - 1 NPCs for the given rank: unique ids (never the brute's), level inside the rank's NPC range. */
-function makeNpcs(snapshot: Snapshot, rank: number, count: number, rand: (n: number) => number): Npc[] {
-  const { npcMin, npcMax } = RANKS[rank];
-  const used = new Set([snapshot.seedId]);
-  return Array.from({ length: count }, () => {
+/**
+ * Makes the bracket's NPCs, one per type: unique ids (never the brute's), level inside the NPC range (rank, and legend
+ * tier at the top), level-ups picked the way the type picks them (npcs.ts).
+ */
+export function makeNpcs(exclude: number, levels: { min: number; max: number }, types: NpcTypeName[], rand: (n: number) => number): Npc[] {
+  const { min: npcMin, max: npcMax } = levels;
+  const used = new Set([exclude]);
+  return types.map((type) => {
     let seedId: number;
     do seedId = 1 + rand(2147483647); while (used.has(seedId));
     used.add(seedId);
     const levelUps = npcMin + rand(npcMax - npcMin + 1) - 1; // display level = levelUps + 1
-    const choices = Array.from({ length: levelUps }, () => rand(2) as Choice);
-    return { seedId, name: String(seedId), gfx: withArmorGfx(randomGfx(rand), seedId, levelUps, choices), levelUps, bits: bitsToHex(choices, levelUps) };
+    const choices = npcChoices(type, seedId, levelUps, rand);
+    return { seedId, name: String(seedId), gfx: withArmorGfx(randomGfx(rand), seedId, levelUps, choices), levelUps, bits: bitsToHex(choices, levelUps), type };
   });
 }
 
-const fighter = (e: Snapshot, team: 0 | 1) =>
+export const fighter = (e: Snapshot, team: 0 | 1) =>
   ({ name: e.name, id: e.seedId, team, levelUps: e.levelUps, gfx: e.gfx, choices: hexToChoices(e.bits, e.levelUps) });
 
 /** What the page needs to draw a slot (no fight bits). */
@@ -52,9 +57,9 @@ export interface Entrant { seedId: number; name: string; gfx: string; levelUps: 
  * `rounds` holds only the brute's own fights (with full specs). `winners[r]` lists the winning slot of each match
  * in round r, so the page can draw the bracket without any fight data.
  */
-export function simulateBracket(snapshot: Snapshot, rank: number, size: number, rand: (n: number) => number):
+export function simulateBracket(snapshot: Snapshot, rank: number, titles: number, size: number, rand: (n: number) => number):
   { rounds: BracketRound[]; entrants: Entrant[]; bruteSlot: number; winners: number[][] } {
-  const slots: Snapshot[] = makeNpcs(snapshot, rank, size - 1, rand);
+  const slots: Snapshot[] = makeNpcs(snapshot.seedId, npcRange(rank, titles), bracketTypes(rank, size - 1, rand), rand);
   const bruteSlot = rand(size);
   slots.splice(bruteSlot, 0, snapshot);
   const rounds: BracketRound[] = [];
@@ -69,7 +74,7 @@ export function simulateBracket(snapshot: Snapshot, rank: number, size: number, 
       const [ia, ib] = alive[i + 1] === bruteSlot ? [alive[i + 1], alive[i]] : [alive[i], alive[i + 1]];
       const [a, b] = [slots[ia], slots[ib]];
       const { spec, win, events, stats } = decideFight({
-        seed: rand(SEED_LIMIT), arena: rankArena(rank), lang: "en", p0: null, p1: null,
+        seed: rand(SEED_LIMIT), arena: rankArena(RANKS[rank].arena), lang: "en", p0: null, p1: null,
         brutes: [fighter(a, 0), fighter(b, 1)],
       });
       next.push(win === 0 ? ia : ib);
@@ -87,4 +92,21 @@ export function simulateBracket(snapshot: Snapshot, rank: number, size: number, 
   }
   const entrants = slots.map(({ seedId, name, gfx, levelUps }) => ({ seedId, name, gfx, levelUps }));
   return { rounds, entrants, bruteSlot, winners };
+}
+
+/**
+ * The champion of a single elimination among `size` NPCs of one type, all at displayed level `level` (the boss).
+ * `exclude` is a seed id none of them may use (the brute's).
+ */
+export function npcChampion(type: NpcTypeName, level: number, size: number, arena: number, exclude: number, rand: (n: number) => number): Npc {
+  let alive = makeNpcs(exclude, { min: level, max: level }, Array<NpcTypeName>(size).fill(type), rand);
+  while (alive.length > 1) {
+    const next: Npc[] = [];
+    for (let i = 0; i < alive.length; i += 2) {
+      const { win } = decideFight({ seed: rand(SEED_LIMIT), arena: rankArena(arena), lang: "en", p0: null, p1: null, brutes: [fighter(alive[i], 0), fighter(alive[i + 1], 1)] });
+      next.push(alive[i + win]);
+    }
+    alive = next;
+  }
+  return alive[0];
 }

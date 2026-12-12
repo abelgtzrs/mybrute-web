@@ -2,6 +2,12 @@
 
 Date: 2026-11-10, revised 2026-11-13 · Status: implemented; full bracket addendum approved, not built
 
+> **Partly superseded 2026-12-07** by `apps/server/config/classic-mode-decisions-2026-12-07.md` and
+> `apps/server/config/classic.toml`. These parts are replaced: the 12-rank table, level caps, the XP curve,
+> title XP (now a flat 10), bracket sizes (doubling every 2 divisions, max 128), and the time capsule (now
+> charges, a 10-level rewind and a double-XP boost). Hidden results, opening rounds in order and paying
+> once per round still hold.
+
 ## Goal
 
 Classic brutes earn ranks by winning daily tournaments. A brute's rank sets the NPC level range of its tournaments

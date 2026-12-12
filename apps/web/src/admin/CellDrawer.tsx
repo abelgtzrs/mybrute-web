@@ -35,7 +35,8 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
   const { data, error, reload } = useApi(() => admin.brute(bruteId), [bruteId]);
   const [preview, setPreview] = useState(false);
   // the top rank has no next arena: preview the last rank change instead
-  const fromRank = Math.min(cell.brute.rank.rank, 10);
+  // a preview: the brute's arena, then the next art along (rank 11's art is the last one there is)
+  const fromArena = Math.min(cell.brute.rank.arena, 10);
   const [flash, setFlash] = useFlash();
   const nav = useNavigate();
   const done = (msg: string) => { setFlash(msg); void reload(); onChanged(); };
@@ -71,7 +72,7 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
       {data && <>
         <BruteActions data={data} done={done} onDeleted={() => nav("/brutes", { replace: true })} />
       </>}
-      {preview && <RankUpAnimation gfx={cell.brute.gfx} fromRank={fromRank} onDone={() => setPreview(false)} />}
+      {preview && <RankUpAnimation gfx={cell.brute.gfx} fromArena={fromArena} toArena={fromArena + 1} onDone={() => setPreview(false)} />}
     </aside>
   );
 }

@@ -34,29 +34,89 @@ async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: strin
 export type Role = "player" | "admin";
 export interface User { id: string; username: string; role: Role; bruteCount?: number; maxBrutes?: number }
 export interface Attributes { strength: number; agility: number; speed: number; life: number }
+export interface BossView {
+  unlockLevel: number; attemptsLeft: number; attemptsPerDay: number; streak: number; winXp: number; lossXp: number;
+  boss: null | {
+    name: string; seedId: number; gfx: string; level: number; levelUps: number; choices: number[]; baseLevel: number; minLevel: number;
+    losses: number; lossesToDrop: number | null; attributes: Attributes; kit: Kit;
+  };
+}
+export interface Profile {
+  brute: {
+    id: string; name: string; gfx: string; level: number; rank: RankInfo; adminBrute: boolean; mine: boolean; rewinds: number;
+    record: { wins: number; losses: number; draws: number }; challenges: { wins: number; losses: number; draws: number };
+  };
+  recentFights: FightListItem[];
+  tower: { medals: { gold: number; silver: number; bronze: number }; best: { rank: number; rankName: string; best: number; floors: number }[] };
+  challenge: { left: number; perDay: number; blocked: "own" | "admin" | null; brutes: { id: string; name: string; level: number; pendingLevelUp: boolean; done: boolean }[] };
+}
+export interface TowerTry {
+  id: string; bruteId: string; bruteName: string; week: string; rank: number; rankName: string; tryNo: number;
+  shown: number; fought: number; done: boolean; floors: number | null; bestLevel: number | null; // null until watched
+}
+export interface TowerStanding { place: number; bruteId: string; name: string; mine: boolean; best: number; bestFloor: number; triesToBest: number; floors: number }
+export interface Tower {
+  enabled: boolean; week: string; closesOn: string; rank: number; rankName: string; entryLevel: number; step: number; maxFloors: number; triesPerWeek: number;
+  rankNames: string[]; rankIcons: string[]; standings: TowerStanding[];
+  lastWeek: { week: string; podium: { medal: number; bruteId: string; name: string; best: number }[] } | null;
+  record: { bruteId: string; name: string; best: number; week: string } | null;
+  brutes: { id: string; name: string; gfx: string; level: number; towerRank: number; rankName: string; triesLeft: number; tries: TowerTry[]; blocked: string | null; blockedMessage: string | null }[];
+}
+export interface TowerFloor { floor: number; last: boolean; level: number; spec: FightSpec; result: "win" | "loss"; try: TowerTry }
+export type FeedKind = "challenge_received" | "rank_up" | "division" | "boss_win" | "legend_tier" | "new_slot" | "monthly_placement" | "hall_of_fame_leader" | "monthly_winner";
+export interface FeedEntry { id: string; at: string; bruteId: string | null; kind: FeedKind; data: Record<string, string | number | null>; unread: boolean }
+export interface NewsPost { id: string; at: string; title: string; body: string; unread: boolean }
+export interface HomeSummary { news: NewsPost | null; newsPosts: number; feedUnread: number; bruteLimit: number }
 export interface Kit { weapons: string[]; supers: string[]; followers: string[]; perms: string[]; talents: string[] }
 export type FightResult = "win" | "loss" | "draw";
-/** Where a brute stands in the ranked ladder. cap is null for admin brutes (no limit). */
-export interface RankInfo {
-  rank: number; name: string; titles: number; titlesNeeded: number | null; cap: number | null; bracketSize: number;
-  division: number; // 0 = I
-  next: { name: string; division: number }; // where a rank up leads
+/** A place on the ladder: division 0 = I. At the top rank, divisions count within the legend tier. */
+export interface RankPosition { name: string; division: number; tier: number | null; arena: number }
+/** Where a brute stands in the ranked ladder. */
+export interface RankInfo extends RankPosition {
+  rank: number; icon: string; titles: number; titlesNeeded: number | null; bracketSize: number;
+  gate: number; // the level that opens this rank's tournaments (it stays open once reached)
+  next: RankPosition; // where a rank up leads
+}
+/** One rank's list as of the last scheduled rebuild (GET /api/rankings). */
+export interface HofEntry { place: number; tied: boolean; bruteId: string; name: string; gfx: string; level: number; value: number; mine: boolean }
+export interface HofBoard { board: string; group: string; monthly: boolean; month: string; total: number; entries: HofEntry[]; moreTied: number; mine: HofEntry | null }
+export interface HallOfFame { boards: HofBoard[]; months: string[]; rebuiltAt: string | null; rankNames: string[] }
+export interface HofList extends Omit<HofBoard, "moreTied"> { months: string[]; rebuiltAt: string | null; rankNames: string[]; page: number; pages: number; pageSize: number }
+export interface Rankings {
+  rank: RankInfo; ranks: { rank: number; name: string; icon: string; brutes: number }[];
+  rebuiltAt: string | null; rebuildTimes: string[]; total: number; page: number; pages: number; pageSize: number;
+  highlight: string | null; // the viewer's best brute in this list
+  entries: {
+    place: number; moved: number | null; // places gained since the previous rebuild; null when new to the list
+    bruteId: string; name: string; gfx: string; level: number; mine: boolean; titles: number; division: number; tier: number | null;
+  }[];
+}
+export interface LevelPick { level: number; before: LevelOption; now: LevelOption | null }
+export interface CapsuleJournal {
+  attributesNow: Attributes;
+  rewinds: { id: string; at: string; fromLevel: number; toLevel: number; charges: number; attributesBefore: Attributes; levels: LevelPick[] }[];
 }
 export interface BruteSummary {
-  adminBrute: boolean; rank: RankInfo; banked: boolean; // banked: at the level cap, so new XP is only stored
+  adminBrute: boolean; rank: RankInfo;
+  capsuleCharges: number; boostUntilLevel: number | null; // double XP while the level is below boostUntilLevel
   rankUpPending: boolean; // won the rank's last title: waits for the player to accept the rank up
   id: string; name: string; seedId: number; gfx: string; level: number; levelUps: number;
   xp: number; xpRequired: number; pendingLevelUp: boolean; fightsLeft: number; dailyFights: number;
   record: { fights: number; wins: number; losses: number; draws: number }; createdAt: string; attributes?: Attributes;
   // only in the brute list (GET /api/brutes): today's tournament entered? unopened rounds from any day?
   enteredToday?: boolean; roundsToOpen?: number;
+  bossAttemptLeft: boolean | null; // boss attempt still there today (null below the boss's unlock level)
+  tournamentUnlockLevel?: number; // only in the brute list
 }
 
 /** A brute still has something to do today: fights left, a level-up, today's tournament, or rounds to watch. */
 export const hasSomethingToDo = (b: BruteSummary) =>
-  b.pendingLevelUp || b.rankUpPending || b.fightsLeft > 0 || b.enteredToday === false || (b.roundsToOpen ?? 0) > 0;
+  b.pendingLevelUp || b.rankUpPending || b.fightsLeft > 0 || b.bossAttemptLeft === true || (b.roundsToOpen ?? 0) > 0
+  || (b.enteredToday === false && b.level >= (b.tournamentUnlockLevel ?? 0));
+/** Where a fight came from; a defence is a fight where a player picked this brute (it gets nothing). */
+export type FightKind = "training" | "boss" | "challenge" | "tournament";
 export interface FightListItem {
-  id: string; createdAt: string; result: FightResult; xpAwarded: number; level: number;
+  id: string; createdAt: string; result: FightResult; xpAwarded: number; level: number; kind?: FightKind; defence?: boolean;
   opponent: { name: string; level: number; gfx: string }; damageDealt: number; damageReceived: number;
 }
 export interface LevelUpRecord { index: number; level: number; choice: 0 | 1; chosen: LevelOption; other: LevelOption; at: string | null }
@@ -65,10 +125,15 @@ export interface Cell {
   pendingOptions: [LevelOption, LevelOption] | null; lifetime: Record<string, number>;
   recentFights: FightListItem[]; winStreak: number; levelUps: LevelUpRecord[];
   todayTournamentId: string | null; rankUpTournamentId: string | null; // set once the brute has entered today's tournament
-  capsule: { maxTarget: number } | null; // set only while the time capsule is usable
+  capsule: {
+    charges: number; maxCharges: number; levelsPerCharge: number; maxLevels: number; boostUntilLevel: number | null;
+    undo: { fromLevel: number; toLevel: number; charges: number } | null; // today's rewind, while it can be undone
+  };
 }
-export interface Opponent { offerId: string; name: string; seedId: number; level: number; levelUps: number; choices: number[]; gfx: string; attributes: Attributes; kit: Kit }
+export type OfferCategory = "real" | "random" | "first_choice" | "strong" | "elite";
+export interface Opponent { offerId: string; category: OfferCategory; name: string; seedId: number; level: number; levelUps: number; choices: number[]; gfx: string; attributes: Attributes; kit: Kit }
 export interface FightDetail {
+  kind?: FightKind; defence?: boolean;
   id: string; createdAt: string; result: FightResult; events: number; xpAwarded: number; level: number;
   xpAfter: number; xpRequired: number; pendingAfter: boolean; spec: FightSpec;
   playerStats: FighterStats; opponentStats: FighterStats;
@@ -78,14 +143,14 @@ export interface FightDetail {
 }
 type TournamentOpponent = { name: string; level: number; gfx: string };
 export interface TournamentView {
-  id: string; day: string; rank: number; rankName: string; size: number; totalRounds: number; roundsOpened: number;
+  id: string; day: string; rank: number; rankName: string; rankIcon: string; size: number; totalRounds: number; roundsOpened: number;
   finished: boolean; champion: boolean | null; placing: string | null; next: { opponent: TournamentOpponent } | null;
   rounds: { round: number; fightId: string; result: "win" | "loss"; opponent: TournamentOpponent }[];
   /** Every entrant in slot order; winners[r] (match order) exists only for revealed rounds. Null on old tournaments. */
   bracket: { entrants: (TournamentOpponent & { isBrute: boolean })[]; winners: number[][] } | null;
 }
 export interface TournamentListItem {
-  id: string; day: string; rank: number; rankName: string; size: number; roundsOpened: number; finished: boolean; placing: string | null;
+  id: string; day: string; rank: number; rankName: string; rankIcon: string; size: number; roundsOpened: number; finished: boolean; placing: string | null;
 }
 
 export const api = {
@@ -98,7 +163,7 @@ export const api = {
   createBrute: (b: { name: string; seedId: number; gfx: string; levelUps?: number; choices?: number[] }) => request<{ brute: BruteSummary }>("POST", "/api/brutes", b),
   cell: (id: string) => request<Cell>("GET", `/api/brutes/${id}`),
   changeAppearance: (id: string, gfx: string) => request<{ ok: true; gfx: string }>("PUT", `/api/brutes/${id}/appearance`, { gfx }),
-  acceptRankUp: (id: string) => request<{ ok: true; rank: { name: string; division: number } }>("POST", `/api/brutes/${id}/rank-up`),
+  acceptRankUp: (id: string) => request<{ ok: true; rank: RankInfo }>("POST", `/api/brutes/${id}/rank-up`),
   renameBrute: (id: string, name: string) => request<{ ok: true; name: string }>("PUT", `/api/brutes/${id}/name`, { name }),
   deleteBrute: (id: string) => request<{ ok: true }>("DELETE", `/api/brutes/${id}`),
   opponents: (id: string) => request<{ opponents: Opponent[] }>("POST", `/api/brutes/${id}/opponents`),
@@ -115,6 +180,29 @@ export const api = {
   openRounds: (id: string, tid: string, body: { all: true } | { round: number }) =>
     request<{ fightIds: string[]; tournament: TournamentView }>("POST", `/api/brutes/${id}/tournaments/${tid}/open`, body),
   timeCapsule: (id: string, level: number) => request<{ ok: true; level: number }>("POST", `/api/brutes/${id}/time-capsule`, { level }),
+  undoTimeCapsule: (id: string) => request<{ ok: true; level: number }>("POST", `/api/brutes/${id}/time-capsule/undo`),
+  hallOfFame: (month?: string) => request<HallOfFame>("GET", `/api/hall-of-fame${month ? `?month=${month}` : ""}`),
+  hofList: (board: string, month?: string, page?: number) =>
+    request<HofList>("GET", `/api/hall-of-fame?${new URLSearchParams({ board, ...(month ? { month } : {}), ...(page ? { page: String(page) } : {}) })}`),
+  rankings: (rank?: number, page?: number) =>
+    request<Rankings>("GET", `/api/rankings?${new URLSearchParams({ ...(rank === undefined ? {} : { rank: String(rank) }), ...(page === undefined ? {} : { page: String(page) }) })}`),
+  home: () => request<HomeSummary>("GET", "/api/home"),
+  tower: (rank?: number) => request<Tower>("GET", `/api/tower${rank === undefined ? "" : `?rank=${rank}`}`),
+  climbTower: (bruteId: string) => request<{ try: TowerTry }>("POST", `/api/brutes/${bruteId}/tower`),
+  towerTry: (id: string) => request<{ try: TowerTry }>("GET", `/api/tower/tries/${id}`),
+  towerFloor: (id: string, n: number) => request<TowerFloor>("POST", `/api/tower/tries/${id}/floors/${n}`),
+  skipTowerTry: (id: string) => request<{ try: TowerTry }>("POST", `/api/tower/tries/${id}/skip`),
+  feed: (tab: "mine" | "everyone") => request<{ tab: string; entries: FeedEntry[] }>("GET", `/api/feed?tab=${tab}`),
+  news: () => request<{ posts: NewsPost[] }>("GET", "/api/news"),
+  newsSeen: () => request<{ ok: true }>("POST", "/api/news/seen"),
+  postNews: (title: string, body: string) => request<{ post: NewsPost }>("POST", "/api/admin/news", { title, body }),
+  deleteNews: (id: string) => request<{ ok: true }>("DELETE", `/api/admin/news/${id}`),
+  reorderBrutes: (ids: string[]) => request<{ ok: true }>("PUT", "/api/brutes/order", { ids }),
+  profile: (id: string) => request<Profile>("GET", `/api/profiles/${id}`),
+  challenge: (id: string, targetId: string) => request<{ fightId: string; result: FightResult; counted: boolean }>("POST", `/api/brutes/${id}/challenges`, { targetId }),
+  boss: (id: string) => request<BossView>("GET", `/api/brutes/${id}/boss`),
+  fightBoss: (id: string) => request<{ fightId: string; result: FightResult }>("POST", `/api/brutes/${id}/boss/fight`),
+  capsuleJournal: (id: string) => request<CapsuleJournal>("GET", `/api/brutes/${id}/time-capsule`),
   getFight: (fightId: string) => request<{ fight: FightDetail; brute: BruteSummary }>("GET", `/api/fights/${fightId}`),
 
   labPayloads: () => request<{ items: { key: string; label: string; params: string; savedAt: string }[] }>("GET", "/api/lab/payloads"),

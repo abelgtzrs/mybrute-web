@@ -80,9 +80,9 @@ export function AdminSettings() {
       <h2 id="settings-title">Game rules</h2>
       <form className="admin-settings-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label>
-          <span className="admin-field-name">Brutes per player</span>
+          <span className="admin-field-name">Starting brute slots</span>
           <input type="number" min={0} max={data.limits.maxBrutes} step={1} value={form.maxBrutesDefault} onChange={(e) => setForm({ ...form, maxBrutesDefault: e.target.value })} />
-          <span className="hint">For every player without their own limit (set one on the player's page). Lowering it never deletes brutes.</span>
+          <span className="hint">Slots every player starts with; reaching ranks 4, 8, 12, 16 and 20 adds one each, up to 8. A limit set on a player's page replaces this. Lowering it never deletes brutes.</span>
           {brutes === null && <span className="field-error">A whole number from 0 to {data.limits.maxBrutes}.</span>}
         </label>
         <label>

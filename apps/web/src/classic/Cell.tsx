@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { hexToChoices } from "@mybrute/engine";
-import { api, type Cell } from "../api";
+import { api, type CapsuleJournal, type Cell } from "../api";
 import { useAuth } from "../auth";
 import { Portrait } from "../swf/Portrait";
 import { AttributeRow, FightPips, KitList, XpBar } from "../ui/BruteKit";
@@ -51,7 +51,7 @@ export function CellPage() {
           <h1 className="cell-name">{b.name}</h1>
           {b.adminBrute && <AdminBruteLabel />}
           <p className="cell-level">Level {b.level}</p>
-          <XpBar xp={b.xp} required={b.xpRequired} banked={b.banked} />
+          <XpBar xp={b.xp} required={b.xpRequired} boost={b.boostUntilLevel !== null && b.level < b.boostUntilLevel} />
           <div className="cell-action">
             {b.pendingLevelUp ? (
               <Link to={`/brutes/${b.id}/level-up`} className="btn play gold">Choose your level-up</Link>
@@ -62,6 +62,12 @@ export function CellPage() {
             )}
             <FightPips left={b.fightsLeft} total={b.dailyFights} />
             <span className="muted small">{b.fightsLeft} of {b.dailyFights} fights left today</span>
+            {/* the boss: its own page, from the boss's unlock level (null below it) */}
+            {b.bossAttemptLeft !== null && (
+              <Link to={`/brutes/${b.id}/boss`} className="btn boss-btn">
+                Fight boss{!b.bossAttemptLeft && <span className="small"> (tried today)</span>}
+              </Link>
+            )}
           </div>
           <RankPanel cell={data} onChanged={reload} />
           <dl className="record">
@@ -152,7 +158,7 @@ function LifetimeStats({ l }: { l: Record<string, number> }) {
   );
 }
 
-/** Rank, today's tournament entry and (when allowed) the time capsule. */
+/** Rank, today's tournament entry and the time capsule. */
 function RankPanel({ cell, onChanged }: { cell: Cell; onChanged: () => void }) {
   const b = cell.brute;
   const nav = useNavigate();
@@ -176,7 +182,7 @@ function RankPanel({ cell, onChanged }: { cell: Cell; onChanged: () => void }) {
         <strong>{rankLabel(b.rank)}</strong>
       </div>
       <p className="muted small">
-        {b.rank.titlesNeeded === null ? "Top rank" : `Titles ${b.rank.titles}/${b.rank.titlesNeeded}`}. Today's bracket: {b.rank.bracketSize} brutes.
+        {b.rank.titlesNeeded === null ? `Legend tier ${b.rank.tier}, ${b.rank.titles} titles` : `Division ${b.rank.division + 1} of ${b.rank.titlesNeeded}`}. Today's bracket: {b.rank.bracketSize} brutes.
       </p>
       {b.rankUpPending && cell.rankUpTournamentId ? (
         <Link to={`/brutes/${b.id}/tournaments/${cell.rankUpTournamentId}`} className="btn play gold">Rank up waiting</Link>
@@ -188,37 +194,84 @@ function RankPanel({ cell, onChanged }: { cell: Cell; onChanged: () => void }) {
       {b.pendingLevelUp && !b.rankUpPending && <p className="muted small">Choose your level-up first</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
       <Link to={`/brutes/${b.id}/history?tab=tournaments`} className="small">Tournament history</Link>
-      {cell.capsule && <TimeCapsule id={b.id} maxTarget={cell.capsule.maxTarget} onDone={onChanged} />}
+      <TimeCapsule cell={cell} onDone={onChanged} />
     </div>
   );
 }
 
-function TimeCapsule({ id, maxTarget, onDone }: { id: string; maxTarget: number; onDone: () => void }) {
-  const [level, setLevel] = useState(maxTarget);
+/**
+ * Time capsule: charges come from rank-ups and legend tiers. A rewind removes up to 10 levels per charge, returns no
+ * XP, and doubles XP until the brute is back. Until the daily reset or a tournament entry it can be undone.
+ */
+function TimeCapsule({ cell, onDone }: { cell: Cell; onDone: () => void }) {
+  const { brute: b, capsule: c } = cell;
+  const [level, setLevel] = useState(b.level - 1);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rewind = async () => {
+  const run = async (action: () => Promise<unknown>) => {
     setError(null);
-    try { await api.timeCapsule(id, level); setConfirming(false); onDone(); }
+    try { await action(); setConfirming(false); onDone(); }
     catch (e) { setError((e as Error).message); }
   };
+  const lowest = b.level - c.maxLevels;
+  const target = Math.min(Math.max(level, lowest), b.level - 1);
+  const charges = Math.ceil((b.level - target) / c.levelsPerCharge);
   return (
     <div className="capsule">
       <h3>Time capsule</h3>
-      <label>Rewind to level
-        <select value={level} onChange={(e) => { setLevel(Number(e.target.value)); setConfirming(false); }}>
-          {Array.from({ length: maxTarget }, (_, i) => i + 1).map((l) => <option key={l} value={l}>{l}</option>)}
-        </select>
-      </label>
-      {confirming ? (
+      <p className="muted small">{c.charges} of {c.maxCharges} charges. Each charge rewinds up to {c.levelsPerCharge} levels.</p>
+      {c.boostUntilLevel !== null && b.level < c.boostUntilLevel && <p className="small">Double XP until level {c.boostUntilLevel}.</p>}
+      {c.undo ? (
         <div className="row">
-          <span className="small">This rewind can't be undone.</span>
-          <button type="button" className="btn danger solid" onClick={rewind}>Rewind to level {level}</button>
-          <button type="button" className="btn ghost" onClick={() => setConfirming(false)}>Cancel</button>
+          <span className="small">Rewound from level {c.undo.fromLevel} to {c.undo.toLevel} today. Level-ups wait until the daily reset or your next tournament entry.</span>
+          <button type="button" className="btn ghost" onClick={() => run(() => api.undoTimeCapsule(b.id))}>Undo rewind</button>
         </div>
-      ) : <button type="button" className="btn ghost" onClick={() => setConfirming(true)}>Rewind…</button>}
+      ) : c.maxLevels > 0 && (
+        <>
+          <label>Rewind to level
+            <select value={target} onChange={(e) => { setLevel(Number(e.target.value)); setConfirming(false); }}>
+              {Array.from({ length: c.maxLevels }, (_, i) => b.level - 1 - i).map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </label>
+          {confirming ? (
+            <div className="row">
+              <span className="small">Uses {charges} {charges === 1 ? "charge" : "charges"}. No XP comes back; XP is doubled until level {b.level}. You can undo it until the daily reset or your next tournament entry.</span>
+              <button type="button" className="btn danger solid" onClick={() => run(() => api.timeCapsule(b.id, target))}>Rewind to level {target}</button>
+              <button type="button" className="btn ghost" onClick={() => setConfirming(false)}>Cancel</button>
+            </div>
+          ) : <button type="button" className="btn ghost" onClick={() => setConfirming(true)}>Rewind…</button>}
+        </>
+      )}
       {error && <p className="field-error" role="alert">{error}</p>}
+      <PathJournal id={b.id} />
     </div>
+  );
+}
+
+/** The owner's record of every rewind: the picks it removed next to the ones made since, and attributes then and now. */
+function PathJournal({ id }: { id: string }) {
+  const [journal, setJournal] = useState<CapsuleJournal | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { option } = useNames();
+  const load = (open: boolean) => {
+    if (open && !journal) api.capsuleJournal(id).then(setJournal, (e: Error) => setError(e.message));
+  };
+  const stats = (a: CapsuleJournal["attributesNow"]) => `HP ${a.life}, strength ${a.strength}, agility ${a.agility}, speed ${a.speed}`;
+  return (
+    <details onToggle={(e) => load((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="small">Path journal</summary>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      {journal && (journal.rewinds.length === 0 ? <p className="muted small">No rewinds yet.</p> : journal.rewinds.map((r) => (
+        <section key={r.id} className="small">
+          <h4>{new Date(r.at).toLocaleDateString()}: level {r.fromLevel} to {r.toLevel} ({r.charges} {r.charges === 1 ? "charge" : "charges"})</h4>
+          <table>
+            <thead><tr><th>Level</th><th>Before</th><th>Now</th></tr></thead>
+            <tbody>{r.levels.map((l) => <tr key={l.level}><td>{l.level}</td><td>{option(l.before)}</td><td>{l.now ? option(l.now) : "not yet"}</td></tr>)}</tbody>
+          </table>
+          <p className="muted">Before: {stats(r.attributesBefore)}. Now: {stats(journal.attributesNow)}.</p>
+        </section>
+      )))}
+    </details>
   );
 }
 

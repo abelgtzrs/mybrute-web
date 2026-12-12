@@ -51,7 +51,8 @@ export interface LabruteSession {
   supports(): { team: number; id: number; lvl: number; bits: string; gfx: string }[];
 }
 
-export const GladAPI = G as { describe(id: number, levelUps: number, choices: number[]): Description };
+/** choices may carry pick(opt0, opt1, i) (MyBrute++ patch): each level-up is then chosen as offered, and written into choices */
+export const GladAPI = G as { describe(id: number, levelUps: number, choices: number[] & { pick?: (o0: LevelOption, o1: LevelOption, i: number) => 0 | 1 }): Description };
 /** A freshly built brute, read only for what Gladiator.initDestiny decided (bonusWeight is in Data.BONUS_WEIGHTS order). */
 export const Gladiator = GL as new (id: number, name: string) => { stanceId: number | null | undefined; bonusWeight: { w: number }[] };
 export const FightAPI = F as { run(input: EngineInput): EngineResult };

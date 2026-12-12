@@ -124,6 +124,10 @@ function FightResultPanel({ data, admin, onReplay }: { data: FightData; admin: b
       {f.result === "draw" && <p className="muted small">The arena's 1000-action limit was reached.</p>}
       {f.tournament ? (
         <p>Round {f.tournament.round} of {f.tournament.totalRounds}.</p>
+      ) : f.defence ? (
+        <p className="muted">{f.opponent.name} {f.kind === "challenge" ? "challenged" : "picked"} {f.player.name}. Defences give no XP.</p>
+      ) : f.kind === "challenge" ? (
+        <p className="muted">Challenges give no XP.</p>
       ) : (
         <>
           <p className="fight-xp">+{f.xpAwarded} XP</p>

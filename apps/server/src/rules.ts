@@ -1,103 +1,118 @@
 // Classic Mode rules. These are MyBrute++ additions on top of the original mechanics (the XP curve,
 // daily limits, pending level-ups). Everything about what a brute IS comes from the original engine.
+// The numbers come from config/classic.toml (see classic-config.ts).
+import { CLASSIC, type OfferCategory } from "./classic-config";
 
 export type FightResult = "win" | "loss" | "draw";
 
-/** XP needed to advance from a displayed level: requiredXP(level) = level * 2 (no cap). */
+/** XP needed to advance from a displayed level: level × 2 up to level 30, then 60 plus one more every 2 levels. */
 export function requiredXp(displayLevel: number): number {
   if (!Number.isInteger(displayLevel) || displayLevel < 1) throw new Error("level must be a whole number of 1 or more");
-  return displayLevel * 2;
+  const c = CLASSIC.xpCurve;
+  return displayLevel <= c.earlyUntilLevel
+    ? displayLevel * c.earlyMultiplier
+    : c.lateBase + Math.floor((displayLevel - c.earlyUntilLevel) / c.lateStep);
 }
 
 /** XP for a finished training fight. A draw (the arena's 1000-action limit) counts like a defeat. */
-export function xpFor(result: FightResult): number {
-  return result === "win" ? 2 : 1;
+/** Training XP: a win pays by the opponent's category (classic.toml [training] win_xp); a loss or draw pays loss_xp. */
+export function xpFor(result: FightResult, category: OfferCategory): number {
+  return result === "win" ? CLASSIC.training.winXp[category] : CLASSIC.training.lossXp;
 }
 
 export interface Rank {
   name: string;
-  npcMin: number; // NPC level range a brute of this rank fights
+  npcMin: number; // NPC level range of this rank's tournaments; npcMin is also the entry gate
   npcMax: number;
-  cap: number; // highest display level a non-admin brute can reach at this rank
-  titlesNeeded: number | null; // null on the top rank
+  divisions: number | null; // tournament wins needed to rank up; null on the top rank (legend tiers instead)
+  icon: string; // image path under the web app's public folder
+  arena: number; // which rank's arena art its fights use
 }
 
-// The 12 ranks, in order. Index = rank number stored on the brute.
+const { legend, tournament, timeCapsule } = CLASSIC;
+
+/** Every rank in order (index = rank number stored on the brute). The last one is the top rank with legend tiers. */
 export const RANKS: readonly Rank[] = [
-  { name: "Padawan", npcMin: 10, npcMax: 15, cap: 20, titlesNeeded: 3 },
-  { name: "Finger Flicker", npcMin: 15, npcMax: 25, cap: 30, titlesNeeded: 3 },
-  { name: "Plaster Puller", npcMin: 25, npcMax: 35, cap: 40, titlesNeeded: 3 },
-  { name: "Cheeky Slapper", npcMin: 35, npcMax: 50, cap: 55, titlesNeeded: 3 },
-  { name: "Fist of Steel", npcMin: 45, npcMax: 65, cap: 75, titlesNeeded: 4 },
-  { name: "Blazing Avenger", npcMin: 60, npcMax: 80, cap: 90, titlesNeeded: 4 },
-  { name: "Furious Soul", npcMin: 75, npcMax: 100, cap: 110, titlesNeeded: 4 },
-  { name: "Haemogoblin", npcMin: 90, npcMax: 120, cap: 130, titlesNeeded: 4 },
-  { name: "Sword Swallower", npcMin: 100, npcMax: 135, cap: 155, titlesNeeded: 5 },
-  { name: "Satan's Bicep", npcMin: 115, npcMax: 150, cap: 170, titlesNeeded: 5 },
-  { name: "Chaos Dentist", npcMin: 130, npcMax: 170, cap: 190, titlesNeeded: 5 },
-  { name: "Brutal Legend", npcMin: 150, npcMax: 200, cap: 220, titlesNeeded: null },
+  ...CLASSIC.ranks.map((r) => ({ name: r.name, npcMin: r.npcLevels[0], npcMax: r.npcLevels[1], divisions: r.divisions, icon: r.icon, arena: r.arena })),
+  { name: legend.name, npcMin: legend.startLevels[0], npcMax: legend.startLevels[1], divisions: null, icon: legend.icon, arena: legend.arena },
 ];
 
-export const TOP_RANK = 11;
+export const TOP_RANK = legend.rankId;
+export const TITLE_XP = tournament.titleXp;
+export const TOURNAMENT_WIN_XP = tournament.xpPerFightWon;
+export const TOURNAMENT_UNLOCK_LEVEL = tournament.unlockLevel;
 
-/** Player level cap for a rank. Admin brutes have no cap (Infinity). */
-export function capFor(rank: number, adminBrute: boolean): number {
-  if (adminBrute) return Infinity;
-  return RANKS[rank].cap;
+/** Legend tier at the top rank: every titles_per_tier titles there is one permanent tier. */
+export const legendTier = (titles: number) => Math.floor(titles / legend.titlesPerTier);
+
+/** NPC levels of a tournament. At the top rank they rise with the legend tier. */
+export function npcRange(rank: number, titles: number): { min: number; max: number } {
+  const r = RANKS[rank];
+  const rise = rank === TOP_RANK ? legendTier(titles) * legend.stepPerTier : 0;
+  return { min: r.npcMin + rise, max: r.npcMax + rise };
 }
 
-/** Time capsule: only a brute sitting exactly at its cap can rewind, to any level up to this one. Admin brutes (cap Infinity) never can. */
-export function capsuleMaxTarget(displayLevel: number, cap: number): number | null {
-  return displayLevel === cap ? cap - 5 : null;
+/** The level that opens a rank's tournaments (once reached, it stays open for the rest of the rank). */
+export const gateLevel = (rank: number) => (rank === TOP_RANK ? legend.gateLevel : RANKS[rank].npcMin);
+
+/** Tournament bracket size: 16, doubling every 2 divisions, up to 128. At the top rank it restarts with each tier, up to 256. */
+export function bracketSize(rank: number, titles: number): number {
+  const top = rank === TOP_RANK;
+  const step = top ? titles % legend.titlesPerTier : titles;
+  return Math.min(top ? legend.bracketMax : tournament.bracketMax, tournament.bracketStart * 2 ** Math.floor(step / tournament.doubleEvery));
 }
 
-/** Tournament bracket size: doubles with every title (16, 32, ...), but never above 256. */
-export function bracketSize(rankTitles: number): number {
-  return Math.min(256, 16 * 2 ** rankTitles);
+/** A level-up waits when the brute has enough XP, unless the time capsule's undo window is holding level-ups back. */
+export function isWaiting(xp: number, displayLevel: number, held = false): boolean {
+  return !held && xp >= requiredXp(displayLevel);
 }
 
-/** XP paid for a title: 5, 10, 15, 20, then 25 for every title after that. */
-export function titleXp(titlesBefore: number): number {
-  return Math.min(5 * (titlesBefore + 1), 25);
+/**
+ * Where a rank up leads, and the time capsule charges it earns: the next division, or division I of the next rank
+ * from the last division (+1 charge). The top rank keeps counting titles, and each full tier earns a charge.
+ */
+export function nextStep(rank: number, titles: number): { rank: number; titles: number; charges: number } {
+  const needed = RANKS[rank].divisions;
+  if (needed === null) {
+    const newTier = (titles + 1) % legend.titlesPerTier === 0;
+    return { rank, titles: titles + 1, charges: newTier ? timeCapsule.chargesPerLegendTier : 0 };
+  }
+  return titles + 1 >= needed ? { rank: rank + 1, titles: 0, charges: timeCapsule.chargesPerRankUp } : { rank, titles: titles + 1, charges: 0 };
 }
 
-/** A level-up waits only while the brute is under its cap and has enough XP. Above the cap, XP is just banked. */
-export function isWaiting(xp: number, displayLevel: number, cap: number): boolean {
-  return displayLevel < cap && xp >= requiredXp(displayLevel);
+/** What the app shows of a rank position: division (0 = I) within the rank, or within the tier at the top rank. */
+function position(rank: number, titles: number) {
+  const top = rank === TOP_RANK;
+  return { name: RANKS[rank].name, division: top ? titles % legend.titlesPerTier : titles, tier: top ? legendTier(titles) : null };
 }
 
-/** Where a rank up leads: the next division (titles + 1), or division 0 of the next rank from the top division.
- *  The top rank (titlesNeeded null) keeps counting divisions. */
-export function nextStep(rank: number, titles: number): { rank: number; titles: number } {
-  const needed = RANKS[rank].titlesNeeded;
-  return needed !== null && titles + 1 >= needed ? { rank: rank + 1, titles: 0 } : { rank, titles: titles + 1 };
-}
-
-/** Everything the app shows about a brute's rank. cap is null for admin brutes (no limit).
- *  division is the title count (0 = I); next is where a rank up leads. */
-export function rankInfo(rank: number, rankTitles: number, adminBrute: boolean): {
-  rank: number;
-  name: string;
-  titles: number;
-  titlesNeeded: number | null;
-  cap: number | null;
-  bracketSize: number;
-  division: number;
-  next: { name: string; division: number };
-} {
+/** Everything the app shows about a brute's rank. */
+export function rankInfo(rank: number, rankTitles: number) {
   const row = RANKS[rank];
   const n = nextStep(rank, rankTitles);
   return {
-    rank,
-    name: row.name,
-    titles: rankTitles,
-    titlesNeeded: row.titlesNeeded,
-    cap: adminBrute ? null : row.cap,
-    bracketSize: bracketSize(rankTitles),
-    division: rankTitles,
-    next: { name: RANKS[n.rank].name, division: n.titles },
+    rank, ...position(rank, rankTitles), icon: row.icon, arena: row.arena,
+    titles: rankTitles, titlesNeeded: row.divisions,
+    bracketSize: bracketSize(rank, rankTitles),
+    gate: gateLevel(rank),
+    next: { ...position(n.rank, n.titles), arena: RANKS[n.rank].arena },
   };
 }
+
+// ---------------------------------------------------------------- time capsule
+
+export const CAPSULE = timeCapsule;
+
+/** Most levels a rewind may remove right now: 10 per charge, never below the lowest level. */
+export const capsuleMaxLevels = (displayLevel: number, charges: number) =>
+  Math.max(0, Math.min(displayLevel - timeCapsule.minLevel, charges * timeCapsule.levelsPerCharge));
+
+/** Charges a rewind of this many levels uses. */
+export const capsuleChargesFor = (levels: number) => Math.ceil(levels / timeCapsule.levelsPerCharge);
+
+/** XP after the capsule's boost: doubled while the brute is below the level it rewound from. */
+export const boosted = (xp: number, displayLevel: number, boostUntilLevel: number | null) =>
+  boostUntilLevel !== null && displayLevel < boostUntilLevel ? Math.round(xp * timeCapsule.boostMultiplier) : xp;
 
 export const DAILY_TIME_ZONE = "Europe/Paris";
 

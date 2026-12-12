@@ -24,6 +24,7 @@
     "@mybrute/engine": "*",
     "fastify": "5.12.7",
     "pg": "8.23.1",
+    "smol-toml": "1.9.1",
     "tsx": "4.23.15"
   }
 }

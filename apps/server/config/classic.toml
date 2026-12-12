@@ -1,0 +1,517 @@
+# ═══════════════════════════════════════════════════════════════════════
+#  MyBrute++ · Classic Mode parameters
+# ═══════════════════════════════════════════════════════════════════════
+#
+#  One file for every game-design number in Classic Mode.
+#  · Lives in apps/server/config/ next to the decisions doc that explains it.
+#  · The server reads it at startup and refuses to start if it is invalid.
+#  · The climb simulation reads this same file.
+#  · Changes apply on restart, never mid-day.
+#  · Engine rules (weapon stats, skills, level-up odds) are NOT here:
+#    they come from the original game, untouched.
+#
+#  Lines marked "OPEN" are still undecided; see "Still open" in
+#  classic-mode-decisions-2026-12-07.md.
+#
+#  Levels are display levels. "Day" means the Classic day in [clock].
+# ═══════════════════════════════════════════════════════════════════════
+
+version = "2026-12-07"
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Clock
+# ───────────────────────────────────────────────────────────────────────
+[clock]
+timezone    = "Europe/Paris"   # all daily resets and schedules, summer time included
+daily_reset = "00:00"
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  XP curve
+#  XP to the next level from level L:
+#    L ≤ early_until_level   →  L × early_multiplier
+#    L > early_until_level   →  late_base + floor((L − early_until_level) / late_step)
+#  Level 30 costs 60 · level 100 costs 95 · level 200 costs 145
+# ───────────────────────────────────────────────────────────────────────
+[xp_curve]
+early_until_level = 30
+early_multiplier  = 2
+late_base         = 60
+late_step         = 2
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Progression rules
+# ───────────────────────────────────────────────────────────────────────
+[progression]
+level_cap = "none"             # no cap: XP always turns into levels
+# Entry gate: a rank's tournaments need the bottom of its NPC range.
+# Once reached, the gate stays open for the rest of that rank, even after
+# a rewind. The next rank's gate must be reached again with the brute's
+# current level, whatever its peak.
+gate_exemption_within_rank = true
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Ranks 0–22
+#  npc_levels = [bottom, top]; the bottom is also the entry gate.
+#  divisions  = tournament wins needed to rank up (one win = one division).
+#  icon  = image under apps/web/public/. arena = which rank's arena art fights use
+#  (public/arenas/rank-N.png). Ranks 12–22 borrow rank 11's art until theirs exists.
+# ───────────────────────────────────────────────────────────────────────
+[[rank]]
+id = 0
+name = "Padawan"
+npc_levels = [10, 15]
+divisions = 3
+icon = "ranks/0.png"
+arena = 0
+
+[[rank]]
+id = 1
+name = "Finger Flicker"
+npc_levels = [15, 24]
+divisions = 3
+icon = "ranks/1.png"
+arena = 1
+
+[[rank]]
+id = 2
+name = "Plaster Puller"
+npc_levels = [24, 32]
+divisions = 3
+icon = "ranks/2.png"
+arena = 2
+
+[[rank]]
+id = 3
+name = "Cheeky Slapper"
+npc_levels = [32, 40]
+divisions = 3
+icon = "ranks/3.png"
+arena = 3
+
+[[rank]]
+id = 4
+name = "Fist of Steel"
+npc_levels = [40, 49]
+divisions = 4
+icon = "ranks/4.png"
+arena = 4
+
+[[rank]]
+id = 5
+name = "Blazing Avenger"
+npc_levels = [49, 58]
+divisions = 4
+icon = "ranks/5.png"
+arena = 5
+
+[[rank]]
+id = 6
+name = "Furious Soul"
+npc_levels = [58, 66]
+divisions = 5
+icon = "ranks/6.png"
+arena = 6
+
+[[rank]]
+id = 7
+name = "Haemogoblin"
+npc_levels = [66, 74]
+divisions = 5
+icon = "ranks/7.png"
+arena = 7
+
+[[rank]]
+id = 8
+name = "Sword Swallower"
+npc_levels = [74, 83]
+divisions = 6
+icon = "ranks/8.png"
+arena = 8
+
+[[rank]]
+id = 9
+name = "Satan's Bicep"
+npc_levels = [83, 92]
+divisions = 6
+icon = "ranks/9.png"
+arena = 9
+
+[[rank]]
+id = 10
+name = "Chaos Dentist"
+npc_levels = [92, 100]
+divisions = 7
+icon = "ranks/10.png"
+arena = 10
+
+[[rank]]
+id = 11
+name = "Brutal Legend"
+npc_levels = [100, 108]
+divisions = 7
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 12
+name = "Rank 13"               # placeholder
+npc_levels = [108, 117]
+divisions = 7
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 13
+name = "Rank 14"               # placeholder
+npc_levels = [117, 125]
+divisions = 8
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 14
+name = "Rank 15"               # placeholder
+npc_levels = [125, 133]
+divisions = 8
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 15
+name = "Rank 16"               # placeholder
+npc_levels = [133, 142]
+divisions = 8
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 16
+name = "Rank 17"               # placeholder
+npc_levels = [142, 150]
+divisions = 9
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 17
+name = "Rank 18"               # placeholder
+npc_levels = [150, 158]
+divisions = 9
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 18
+name = "Rank 19"               # placeholder
+npc_levels = [158, 167]
+divisions = 9
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 19
+name = "Rank 20"               # placeholder
+npc_levels = [167, 175]
+divisions = 10
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 20
+name = "Rank 21"               # placeholder
+npc_levels = [175, 183]
+divisions = 10
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 21
+name = "Rank 22"               # placeholder
+npc_levels = [183, 192]
+divisions = 10
+icon = "ranks/11.png"
+arena = 11
+
+[[rank]]
+id = 22
+name = "Rank 23"               # placeholder
+npc_levels = [192, 200]
+divisions = 10
+icon = "ranks/11.png"
+arena = 11
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Rank 23 · Legend tiers
+#  Tier T: NPC levels = start_levels + T × step_per_tier
+#  (tier 0: 200–230 · tier 1: 210–240 · tier 10: 300–330)
+#  Tiers are permanent. The only gate is gate_level, checked once on arrival.
+# ───────────────────────────────────────────────────────────────────────
+[legend]
+rank_id          = 23
+name             = "Rank 24"   # placeholder
+icon             = "ranks/11.png"
+arena            = 11
+gate_level       = 200
+start_levels     = [200, 230]
+step_per_tier    = 10
+titles_per_tier  = 10
+bracket_restarts_each_tier = true
+bracket_max      = 256
+npc_mix          = { easy = 0.0, strong = 0.0, elite = 1.0 }
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Daily tournament
+# ───────────────────────────────────────────────────────────────────────
+[tournament]
+unlock_level     = 10
+per_day          = 1
+xp_per_fight_won = 2
+title_xp         = 10
+bracket_start    = 16
+double_every     = 2           # divisions: 1–2 → 16, 3–4 → 32, 5–6 → 64, 7+ → 128
+bracket_max      = 128
+draw_reruns      = 20          # then the winner is picked by seed parity
+results_hidden_until_watched = true
+
+# Bracket makeup by rank band (shares of the NPCs). Fixed counts, random placement.
+[tournament.mix]
+easy_split       = { random = 0.5, first_choice = 0.5 }
+min_elite_in_16  = 1
+bands = [
+  { ranks = [0, 5],   easy = 0.75, strong = 0.20, elite = 0.05 },
+  { ranks = [6, 11],  easy = 0.50, strong = 0.35, elite = 0.15 },
+  { ranks = [12, 17], easy = 0.25, strong = 0.45, elite = 0.30 },
+  { ranks = [18, 22], easy = 0.00, strong = 0.50, elite = 0.50 },
+]
+gradual = false                # OPEN: test a rank-by-rank mix in the final sim
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  NPC brute types
+#  "refuse" = take the other level-up option. If both are refused, take
+#  option 0. Starting weapons are never filtered.
+# ───────────────────────────────────────────────────────────────────────
+[npc_types.random]
+choice = "random"
+
+[npc_types.first_choice]
+choice = "first"
+
+[npc_types.strong]
+choice         = "first"
+allowed_tiers  = ["S", "A", "B", "C"]
+refuse_skills  = ["DIESEL"]
+
+[npc_types.elite]
+choice         = "first"
+allowed_tiers  = ["S", "A"]
+refuse_skills  = ["SUPER_SPEED", "DIESEL"]
+
+[npc_types.boss_pool]
+same_as        = "strong"
+
+[weapon_tiers]
+S = ["SAI", "FLAIL", "TROMBONNE"]
+A = ["IRON_CLUB", "SCIMETAR", "BIG_SWORD", "WHIP"]
+B = ["TRIDENT", "KNIFE", "POELE", "HALBERD", "SWORD"]
+C = ["BONE_CLUB", "MUG", "LANCE", "POIREAU", "SHURIKEN", "AXE", "STICK", "HAMMER"]
+D = ["KEYBOARD", "RACKET", "FAN"]
+F = ["WOOD_CLUB", "NOODLES", "POUSSIN"]
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Training
+# ───────────────────────────────────────────────────────────────────────
+[training]
+fights_per_day    = 10         # admin panel can override
+daily_loss_limit  = 0          # 0 = no limit
+list_shown        = { real = 2, first_choice = 2, strong = 2, elite = 2 }
+refill            = "same_category"   # a fought opponent is replaced by a new one of its category
+win_xp            = { real = 2, random = 2, first_choice = 2, strong = 3, elite = 4 }
+loss_xp           = 1          # losses and draws
+strong_level_bonus = 0.10      # strong opponents 10% above the brute
+elite_level_bonus  = 0.20      # elite opponents 20% above the brute
+elite_cap_enabled  = false     # OPEN: pick the default after the final sim
+elite_cap          = 4
+elite_cap_refill   = "strong"  # once capped, elite slots refill with strong opponents
+labels_by_category = true
+
+[training.real_slots]
+level_range       = [-5, 10]   # 5 below to 10 above the brute
+exclude_own_account = true
+exclude_admin     = true
+exclude_inactive_days = 30
+fallback          = "random"   # no real brute in range: random NPCs
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Boss
+#  Each brute has its own boss. It stays until beaten.
+#  base level   = brute level × (1 + level_bonus), when the boss is created
+#  next boss    = base + streak_step × bosses beaten in a row without a loss
+#  every losses_per_drop straight losses: −drop_levels, never below
+#  base × (1 − floor_below_base)
+# ───────────────────────────────────────────────────────────────────────
+[boss]
+unlock_level     = 5
+attempts_per_day = 1           # separate from training fights
+level_bonus      = 0.25
+win_xp           = 10
+loss_xp          = 1
+streak_step      = 2
+losses_per_drop  = 5
+drop_levels      = 2
+floor_below_base = 0.10
+bracket_size     = 256         # boss = winner of a boss-pool single elimination
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Time capsule
+# ───────────────────────────────────────────────────────────────────────
+[time_capsule]
+max_charges        = 5
+levels_per_charge  = 10        # several charges can be spent on one rewind
+min_level          = 1         # below 10: no tournaments · below 5: no boss
+xp_refund          = 0.0
+boost_multiplier   = 2.0       # until the brute is back at its return level
+boost_off_on_undo  = true
+charges_per_rank_up     = 1
+charges_per_legend_tier = 1
+safety_net_days    = 14        # a brute with no charge gets one after 14 days without a title
+launch_charges     = 1
+undo_until         = "daily_reset"
+undo_ends_on_tournament_entry = true
+undo_window_xp     = "counts_removed_on_undo"   # level-ups wait until reset or tournament entry
+journal_visibility = "owner"
+public_rewind_count = true
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Challenges
+# ───────────────────────────────────────────────────────────────────────
+[challenges]
+per_account_per_day = 3
+xp                  = 0
+level_limit         = "none"
+uses_training_fights = false
+blocked_while_level_up_waits = true
+allow_own_brutes    = false
+per_target_per_day  = 1
+opt_out_allowed     = false
+start_from          = ["profile", "rankings", "hall_of_fame"]
+losses_on_public_profile = true
+
+[challenges.board]             # what counts as "challenges won"
+max_levels_below      = 10     # the loser may be at most 10 levels lower
+loser_account_min_level = 10   # the loser's account needs a brute at level 10+
+once_per_opposing_account_per_day = true
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Rankings and Hall of Fame
+# ───────────────────────────────────────────────────────────────────────
+[rankings]
+rebuild_times        = ["00:00", "12:00"]
+rebuild_on_startup_if_missed = true
+hide_inactive_days   = 30
+exclude_admin        = true
+order                = ["divisions", "level", "rank_reached_at"]
+legend_order         = ["tier", "titles_in_tier", "tier_reached_at"]
+show_position_change = true
+
+[hall_of_fame]
+top_n                = 10
+show_more_tied       = true
+win_rate_min_fights  = 100
+counts_fights        = ["training", "boss"]   # career totals, wins, win rate
+totals_owner_started_only = true             # same boards; being picked as an opponent changes nothing
+single_fight_records_count = "all"           # tournaments and challenges included, defences too
+history_from         = "launch"
+per                  = "brute"
+exclude_deleted      = true
+monthly_boards       = ["wins", "bosses_beaten", "challenges_won"]   # archived per month, e.g. "January 2027"
+win_streak           = "best_ever"
+keep_inactive        = true
+exclude_admin        = true
+tie_order            = ["lower_level", "older_brute"]
+
+[hall_of_fame.boards]
+progress   = ["rank", "level", "legend_tier", "titles", "bosses_beaten"]
+attributes = ["hp", "strength", "agility", "speed"]
+single     = ["hardest_hit", "most_damage_one_fight"]
+career     = ["damage_dealt", "damage_taken", "dodges", "blocks", "disarms",
+              "weapons_thrown", "pets_killed", "life_restored"]
+fighting   = ["wins", "win_rate", "best_win_streak", "challenges_won"]
+tower      = ["highest_floor_ever", "tower_medals"]
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Home
+# ───────────────────────────────────────────────────────────────────────
+[home]
+order              = ["news_line", "brutes", "feed"]
+picker_marks_todo  = true
+picker_reorderable = true
+news_style         = "slim_line"   # one line that expands, with a link to older posts
+news_unread_mark   = true
+
+[home.feed]
+mine      = ["challenges_received", "rank_ups", "divisions", "boss_wins",
+             "legend_tiers", "new_slots", "monthly_placements"]
+everyone  = ["rank_ups", "legend_tiers", "hall_of_fame_leaders", "monthly_winners"]
+everyone_rank_up_min_rank = 0   # raise as the game grows
+retention_days = 7
+mine_unread_count = true
+external_notifications = false   # deferred
+after_watched_only = true      # rank-ups, divisions and tiers wait for the round to be seen
+
+[slots]
+start         = 3                    # not read: the admin panel's "default brute limit" is the starting count
+unlock_at_ranks = [4, 8, 12, 16, 20]
+max           = 8
+keep_over_limit = true               # accounts already over the limit keep their brutes
+thresholds_once_per_account = true   # deleting a brute frees its slot; earned thresholds stay used
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Weekly battle tower (stage 5, ready to build)
+# ───────────────────────────────────────────────────────────────────────
+[tower]
+enabled          = true             # stage 5
+reset            = "monday 00:00"
+per_rank         = true             # rank 23: one tower for all tiers, starting at level 200
+tries_per_week   = 3
+shared_seed_per_try = true          # try N uses the same seed for everyone at the rank
+snapshot_per_try = true
+floor_start      = "rank_entry_level"
+floor_step       = 0.04             # 4% of the starting level per floor
+floor_step_min   = 1
+max_floors       = 200
+npc_type         = "elite"
+draw_counts_as_loss = true
+reveal           = "floor_by_floor" # with a skip button
+unlock_level     = 10               # same gate exemption as tournaments
+score            = "highest_floor_level"
+tie_breaks       = ["fewest_tries", "total_floors"]
+rank_locked_at_first_try = true
+podium           = 3                # full ties share the medal
+all_time_record  = true
+xp               = 0
+
+
+# ───────────────────────────────────────────────────────────────────────
+#  Migration of existing brutes (run once at launch)
+# ───────────────────────────────────────────────────────────────────────
+[migration]
+keep_rank        = true
+titles_to_divisions = "cap_one_below"   # old titles carry over, max (divisions − 1)
+keep_levels_and_xp = true                # waiting level-up recomputed with the new curve
+unopened_tournaments = "new_rules"       # paid with the new rewards when opened
+last_active_from = "latest_fight_or_creation"
+rank_reached_at  = "migration_day"

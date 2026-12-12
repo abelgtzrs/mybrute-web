@@ -4,7 +4,7 @@ import { hexToChoices } from "@mybrute/engine";
 import { api, type Opponent } from "../api";
 import { Portrait } from "../swf/Portrait";
 import { AdminBruteLabel, RankIcon } from "./Rank";
-import { KitList, XpBar } from "../ui/BruteKit";
+import { XpBar } from "../ui/BruteKit";
 import { FightRow } from "./FightRow";
 import { InventoryControls, InventoryPanel, useInventorySettings } from "../ui/InventoryPanel";
 import { useApi } from "../useApi";
@@ -21,12 +21,25 @@ const STATS: [keyof Opponent["attributes"], string, ReactNode][] = [
 ];
 
 const SKIP_KEY = "mybrute.skipFights";
+// what each slot holds; a real-player slot with nobody in range shows a random brute
+const CATEGORY: Record<Opponent["category"], string> = { real: "Real player", random: "Random", first_choice: "First choice", strong: "Strong", elite: "Elite" };
+
+/** The four attributes with their icons; the boss page uses it too. */
+export function Stats({ attributes }: { attributes: Opponent["attributes"] }) {
+  return (
+    <dl className="opponent-stats">
+      {STATS.map(([key, label, icon]) => (
+        <div key={key} title={label}><dt>{icon}<span className="stat-label">{label}</span></dt><dd>{attributes[key]}</dd></div>
+      ))}
+    </dl>
+  );
+}
 
 export function OpponentsPage() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const cell = useApi(() => api.cell(id), [id]);
-  // each visit (and each "Find new opponents") asks the server for a fresh list of eight
+  // the list is kept on the server; a fought slot is refilled the next time it's asked for
   const [round, setRound] = useState(0);
   const list = useApi(() => api.opponents(id), [id, round]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -45,7 +58,7 @@ export function OpponentsPage() {
       if (!skip) return nav(`/fights/${r.fightId}`);
       setLastFightId(r.fightId);
       await cell.reload(); // new XP, fights left, streak and the fight at the top of the results
-      setRound((n) => n + 1); // the fought offer is used up: bring a fresh list, as a new visit would
+      setRound((n) => n + 1); // the fought slot is refilled
       setBusy(null);
     } catch (e) {
       setError((e as Error).message);
@@ -66,7 +79,6 @@ export function OpponentsPage() {
         <div className="row">
           <label className="skip-toggle"><input type="checkbox" checked={skip} onChange={(e) => toggleSkip(e.target.checked)} /> Skip fights</label>
           <InventoryControls {...inventory} />
-          <button type="button" className="btn ghost light" disabled={list.loading || !!busy} onClick={() => setRound((r) => r + 1)}>Find new opponents</button>
           <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
         </div>
       </header>
@@ -77,7 +89,7 @@ export function OpponentsPage() {
           <Portrait gfx={b.gfx} name={b.name} lazy={false} className="training-portrait" />
           <h2 className="training-name">{b.name}</h2>
           <p className="training-level">Level {b.level} · <strong>{cell.data.winStreak}</strong> win streak</p>
-          <XpBar xp={b.xp} required={b.xpRequired} banked={b.banked} />
+          <XpBar xp={b.xp} required={b.xpRequired} boost={b.boostUntilLevel !== null && b.level < b.boostUntilLevel} />
           <InventoryPanel brute={{ id: b.seedId, levelUps: b.levelUps, choices: hexToChoices(cell.data.bits, b.levelUps), name: b.name }} settings={inventory} />
         </aside>
       )}
@@ -93,22 +105,16 @@ export function OpponentsPage() {
           <li key={o.offerId} className="panel opponent">
             {/* left half: portrait + name + stats, then the kit, then Fight; right half: the inventory (inventory.swf). Both are still pictures: eight live players were too heavy */}
             <div className="opponent-left">
+              <div className="opponent-title">
+                <h2 className="opponent-name" title={o.name}>{o.name}</h2>
+                <span className="opponent-level">Lv {o.level} · <span className={`opponent-category ${o.category}`}>{CATEGORY[o.category]}</span></span>
+              </div>
+              {/* condensed: the portrait with the four stats beside it; the kit is in the inventory on the right */}
               <div className="opponent-box opponent-head">
                 <div className="opponent-portrait-box">
                   <Portrait gfx={o.gfx} name={o.name} flip className="opponent-portrait" still />
                 </div>
-                <div className="opponent-id">
-                  <h2 className="opponent-name">{o.name}</h2>
-                  <span className="opponent-level">Level {o.level}</span>
-                </div>
-                <dl className="opponent-stats">
-                  {STATS.map(([key, label, icon]) => (
-                    <div key={key}><dt>{icon}{label}</dt><dd>{o.attributes[key]}</dd></div>
-                  ))}
-                </dl>
-              </div>
-              <div className="opponent-box opponent-kit">
-                {Object.values(o.kit).some((x) => x.length) ? <KitList kit={o.kit} hideEmpty /> : <p className="muted">No weapons or skills yet</p>}
+                <Stats attributes={o.attributes} />
               </div>
               <button type="button" className="btn play opponent-fight" disabled={!!busy || !!blocked} onClick={() => fight(o)}>
                 {busy === o.offerId ? "Fighting…" : `Fight ${o.name}`}

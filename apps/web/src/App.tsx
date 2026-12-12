@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, hasSomethingToDo } from "./api";
 import { useApi } from "./useApi";
@@ -17,11 +17,19 @@ import { TournamentPage, TournamentWatchRedirect } from "./classic/Tournament";
 import { LevelUpPage } from "./classic/LevelUp";
 import { MyBrutesPage } from "./classic/MyBrutes";
 import { OpponentsPage } from "./classic/Opponents";
+import { BossPage } from "./classic/Boss";
 import { GuidePage } from "./guide/GuidePage";
 import { BenchPage } from "./lab/BenchPage";
 import { LabEntry, MobileLabPage } from "./lab/mobile/MobileLabPage";
 import { TournamentsPage } from "./tournaments/TournamentsPage";
 import { LanguagePicker } from "./ui/language";
+import { RankingsPage } from "./classic/Rankings";
+import { ProfilePage } from "./classic/Profile";
+import { HallOfFamePage } from "./classic/HallOfFame";
+import { HomePage } from "./classic/Home";
+import { NewsPage } from "./classic/News";
+import { BrutePicker } from "./classic/BrutePicker";
+import { TowerClimbPage, TowerPage } from "./classic/Tower";
 import { Portrait } from "./swf/Portrait";
 
 /** The "My brutes" link: a badge with the number of brutes with something left to do today, and on hover (or keyboard
@@ -95,6 +103,9 @@ function ServerApp() {
         <Link to="/" className="wordmark">MyBrute<span>++</span></Link>
         <nav aria-label="Main">
           {user ? <MyBrutesNav /> : <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span></NavLink>}
+          {user && <NavLink to="/rankings"><span className="nav-long">Rankings</span><span className="nav-short">Ranks</span></NavLink>}
+          {user && <NavLink to="/tower">Tower</NavLink>}
+          {user && <NavLink to="/hall-of-fame"><span className="nav-long">Hall of Fame</span><span className="nav-short">Fame</span></NavLink>}
           {user?.role === "admin" && <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>}
           {user?.role === "admin" && <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>}
           <NavLink to="/guide">Guide</NavLink>
@@ -115,8 +126,12 @@ function ServerApp() {
         </div>
       </header>
       <main>
+        {user && <ClassicOnly><BrutePicker /></ClassicOnly>}
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={user ? <HomePage /> : <Home />} />
+          <Route path="/news" element={<RequireAuth><NewsPage /></RequireAuth>} />
+          <Route path="/tower" element={<RequireAuth><TowerPage /></RequireAuth>} />
+          <Route path="/tower/tries/:tryId" element={<RequireAuth><TowerClimbPage /></RequireAuth>} />
           <Route path="/lab" element={<RequireAdmin><LabEntry /></RequireAdmin>} />
           <Route path="/lab/bench" element={<RequireAdmin><BenchPage /></RequireAdmin>} />
           <Route path="/lab/mobile" element={<RequireAdmin><MobileLabPage /></RequireAdmin>} />
@@ -126,9 +141,13 @@ function ServerApp() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/brutes" element={<RequireAuth><MyBrutesPage /></RequireAuth>} />
+          <Route path="/rankings" element={<RequireAuth><RankingsPage /></RequireAuth>} />
+          <Route path="/hall-of-fame" element={<RequireAuth><HallOfFamePage /></RequireAuth>} />
+          <Route path="/profiles/:id" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           <Route path="/brutes/new" element={<RequireAuth><CreateBrutePage /></RequireAuth>} />
           <Route path="/brutes/:id" element={<RequireAuth><CellPage /></RequireAuth>} />
           <Route path="/brutes/:id/fight" element={<RequireAuth><OpponentsPage /></RequireAuth>} />
+          <Route path="/brutes/:id/boss" element={<RequireAuth><BossPage /></RequireAuth>} />
           <Route path="/brutes/:id/level-up" element={<RequireAuth><LevelUpPage /></RequireAuth>} />
           <Route path="/brutes/:id/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />
           <Route path="/brutes/:id/tournaments/:tid" element={<RequireAuth><TournamentPage /></RequireAuth>} />
@@ -167,6 +186,13 @@ function Home() {
       </div>
     </section>
   );
+}
+
+/** Shows its children on Classic pages only (not the Lab, the Guide or the admin panel). */
+function ClassicOnly({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const classic = pathname === "/" || ["/brutes", "/fights", "/rankings", "/hall-of-fame", "/profiles", "/news", "/tower"].some((p) => pathname.startsWith(p));
+  return classic ? <>{children}</> : null;
 }
 
 function NotFound() {

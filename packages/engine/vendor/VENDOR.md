@@ -1,7 +1,7 @@
 # Vendored original engine
 
 These files are copied from the working laboratory (`Downloads/flash/client`, also kept in `/legacy`).
-They are the source of truth for La Brute mechanics. **Do not edit them** except for the patch listed below.
+They are the source of truth for La Brute mechanics. **Do not edit them** except for the patches listed below.
 `src/generated/*.js` wraps them as ES modules (see `scripts/gen-esm.mjs`) without changing their source.
 
 | File | Origin | Original SHA-256 |
@@ -27,6 +27,19 @@ Adds two read-only outputs: `teamStats` (the Arena's `TeamStat` counters: DODGE,
 FOL_FRAG, DAMAGE_MAX, STRIKE, MISSILE_LIGHT; followers are excluded by `Arena.st`) and `achievements`.
 `win` and `history` are unchanged; `test/golden.test.ts` checks them against the outputs of the unpatched file.
 Patched SHA-256: cc27c5888345489f5894bdfa7248b4f422a3e4fa5a572b253799b3c959ca4875
+
+### glad.js, line 207 (GladAPI.describe only, not Gladiator)
+
+```diff
+-		var bit = g.lvl < bits.length && bits[g.lvl] == 1 ? 1 : 0;
++		var bit = bits.pick ? bits[g.lvl] = bits.pick(GladAPI.opt(l[0]),GladAPI.opt(l[1]),g.lvl) : g.lvl < bits.length && bits[g.lvl] == 1 ? 1 : 0; // MyBrute++ patch …
+```
+
+Lets a caller choose each level-up when it is offered (NPC types that refuse rewards), in one pass instead of
+replaying the progression after every refusal. The chosen bit is written back into `bits`, so the rest of
+`describe` (packing and the `Gladiator.setLevels` check) runs on the real choices. Plain arrays have no `pick`, so
+every other call is unchanged; `test/golden.test.ts` checks `describe` against the unpatched outputs.
+Line 276 also exports `Gladiator` (read-only use: `destiny`). Patched SHA-256: 225ead72a681044331dfefd91f29860c199a4dc9067967b2bf3cf7ab46de168b
 
 ## SWF assets (apps/web/public/swf)
 
