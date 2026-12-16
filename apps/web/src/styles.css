@@ -44,18 +44,31 @@
   --shadow-panel:
     inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 0 var(--edge),
     0 10px 24px rgb(0 0 0 / 0.38);
-  --font-display: "Lilita One", "Arial Rounded MT Bold", system-ui, sans-serif;
-  --font-body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  /* display: Grenze, a sharp half-blackletter with arena-poster weight (only 700 is loaded, so every heading uses it);
+     body: Alegreya Sans, a humanist sans from the same calligraphic tradition */
+  --font-display: "Grenze", "Georgia", serif;
+  --font-body: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
 
   /* type scale */
-  --t-meta: 12.5px;
-  --t-small: 14px;
-  --t-body: 15px;
-  --t-h3: 19px;
-  --t-h2: 23px;
-  --t-title: 30px;
+  --t-meta: calc(12.5px * var(--font-scale, 1));
+  --t-small: calc(14px * var(--font-scale, 1));
+  --t-body: calc(15px * var(--font-scale, 1));
+  --t-h3: calc(19px * var(--font-scale, 1));
+  --t-h2: calc(23px * var(--font-scale, 1));
+  --t-title: calc(30px * var(--font-scale, 1));
 
   color-scheme: dark;
+}
+/* phones: Alegreya Sans runs small for its size, so the whole scale steps up for reading at arm's length */
+@media (max-width: 699px) {
+  :root {
+    --t-meta: calc(14px * var(--font-scale, 1));
+    --t-small: calc(15.5px * var(--font-scale, 1));
+    --t-body: calc(17px * var(--font-scale, 1));
+    --t-h3: calc(21px * var(--font-scale, 1));
+    --t-h2: calc(25px * var(--font-scale, 1));
+    --t-title: calc(32px * var(--font-scale, 1));
+  }
 }
 
 *,
@@ -70,6 +83,11 @@ body {
   margin: 0;
   color: var(--on-leather);
   font: 500 var(--t-body)/1.5 var(--font-body);
+  /* Alegreya defaults to old-style figures; stats and timers read better as even, aligned numbers */
+  font-variant-numeric: lining-nums tabular-nums;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
   background-color: var(--leather);
   background-image:
     radial-gradient(
@@ -95,6 +113,11 @@ textarea {
 a {
   color: var(--gold-hi);
 }
+/* gold links are for the leather; on parchment panels gold-hi is 1.1:1, so links there use the deep blue (7.5:1).
+   One class of specificity, so any later rule for a particular link still wins. */
+.panel :where(a:not(.btn)) {
+  color: var(--team0-deep);
+}
 :focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
@@ -111,6 +134,7 @@ a {
   color: var(--on-leather-2);
 }
 .panel .muted,
+.roster-card .muted,
 .tile .muted,
 .dialog .muted,
 .support .muted,
@@ -1783,7 +1807,8 @@ label.wide {
   font-weight: 800;
   padding: 2px 9px;
   border-radius: 999px;
-  color: var(--kind);
+  /* the kind's colour darkened for the text: 5.9:1 or better for every kind (the plain colours went down to 3.4:1) */
+  color: color-mix(in srgb, var(--kind) 70%, black);
   background: color-mix(in srgb, var(--kind) 13%, var(--paper-hi));
   border: 1px solid color-mix(in srgb, var(--kind) 35%, transparent);
 }

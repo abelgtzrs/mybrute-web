@@ -41,7 +41,7 @@ describe("admin access", () => {
     const r = (await admin.call("GET", "/api/admin/overview")).body;
     expect(r.counts).toMatchObject({ users: 2, admins: 1, brutes: 1, fights: 0 });
     expect(r.topBrutes[0]).toMatchObject({ name: "Hero", level: 1, owner: { username: "alice" } });
-    expect(r.settings).toEqual({ maxBrutesDefault: 5, dailyFights: 10, maxImportLevel: 1 });
+    expect(r.settings).toEqual({ maxBrutesDefault: 5, dailyFights: 10 });
   });
 });
 
@@ -129,7 +129,7 @@ describe("managing brutes", () => {
     expect(cell.recentFights).toHaveLength(1);
     expect((await admin.call("GET", `/api/admin/fights/${fightId}`)).body.fight.id).toBe(fightId);
     expect((await admin.call("GET", `/api/admin/fights?q=Hero`)).body.fights).toHaveLength(1);
-    expect((await admin.call("GET", "/api/admin/brutes?q=18327968")).body.brutes).toHaveLength(1);
+    expect((await admin.call("GET", `/api/admin/brutes?q=${b.seedId}`)).body.brutes).toHaveLength(1);
   });
 
   it("sets XP and the level-up flag follows the normal rule", async () => {

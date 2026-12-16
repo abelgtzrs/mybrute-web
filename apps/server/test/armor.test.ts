@@ -29,8 +29,8 @@ describe("the armor slot of the appearance", () => {
   it("follows the ARMOR skill when a brute is created and when its appearance changes", async () => {
     const p = await admin();
     const yes = find(true), no = find(false);
-    const a = (await p.call("POST", "/api/brutes", { name: "Armored", seedId: yes.id, gfx: GFX(0), levelUps: LEVEL_UPS, choices: yes.choices })).body.brute;
-    const b = (await p.call("POST", "/api/brutes", { name: "Bare", seedId: no.id, gfx: GFX(1), levelUps: LEVEL_UPS, choices: no.choices })).body.brute;
+    const a = (await p.call("POST", "/api/admin/brutes", { name: "Armored", seedId: yes.id, gfx: GFX(0), levelUps: LEVEL_UPS, choices: yes.choices })).body.brute;
+    const b = (await p.call("POST", "/api/admin/brutes", { name: "Bare", seedId: no.id, gfx: GFX(1), levelUps: LEVEL_UPS, choices: no.choices })).body.brute;
     expect(await slot(a.id)).toBe(1);
     expect(await slot(b.id)).toBe(0);
     await p.call("PUT", `/api/brutes/${a.id}/appearance`, { gfx: GFX(0) });
@@ -42,7 +42,7 @@ describe("the armor slot of the appearance", () => {
   it("is fixed once for brutes saved before the rule", async () => {
     const p = await admin();
     const yes = find(true);
-    const a = (await p.call("POST", "/api/brutes", { name: "Old", seedId: yes.id, gfx: GFX(0), levelUps: LEVEL_UPS, choices: yes.choices })).body.brute;
+    const a = (await p.call("POST", "/api/admin/brutes", { name: "Old", seedId: yes.id, gfx: GFX(0), levelUps: LEVEL_UPS, choices: yes.choices })).body.brute;
     await h.db.query("update brutes set gfx = $2, bits = $3 where id = $1", [a.id, GFX(0), bitsToHex(yes.choices, LEVEL_UPS)]);
     await h.db.query("delete from schema_migrations where name = 'code_010_armor_gfx'");
     expect(await migrate(h.db)).toEqual(["code_010_armor_gfx"]);

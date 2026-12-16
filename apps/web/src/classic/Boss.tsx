@@ -1,30 +1,25 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { hexToChoices } from "@mybrute/engine";
-import { api, type Attributes, type Kit } from "../api";
+import { api, type Attributes } from "../api";
 import { Portrait } from "../swf/Portrait";
-import { KitList } from "../ui/BruteKit";
 import { InventoryControls, InventoryPanel, useInventorySettings, type InventorySettings } from "../ui/InventoryPanel";
 import { useApi } from "../useApi";
 import { Stats } from "./Opponents";
 
-interface Side { name: string; level: number; gfx: string; seedId: number; levelUps: number; choices: number[]; attributes: Attributes; kit: Kit }
+interface Side { name: string; level: number; gfx: string; seedId: number; levelUps: number; choices: number[]; attributes: Attributes }
 
-/**
- * One fighter of the face-off: the inventory on the outer edge, then portrait, level, stats and kit.
- * The boss card is mirrored (CSS row-reverse) so its inventory sits on the far right.
- */
+/** One fighter of the face-off: portrait, level and stats, then the inventory under the brute (it shows the whole kit). */
 function Fighter({ who, boss, settings }: { who: Side; boss?: boolean; settings: InventorySettings }) {
   return (
     <section className={"panel faceoff-side" + (boss ? " boss" : "")} aria-label={boss ? `The boss, ${who.name}` : who.name}>
-      <InventoryPanel brute={{ id: who.seedId, levelUps: who.levelUps, choices: who.choices, name: who.name }} settings={settings} />
       <div className="faceoff-info">
         <Portrait gfx={who.gfx} name={who.name} flip={!boss} lazy={false} className="faceoff-portrait" />
         <h2 className="faceoff-name">{who.name}</h2>
         <p className="faceoff-level">Level {who.level}{boss && " · Boss"}</p>
         <Stats attributes={who.attributes} />
-        {Object.values(who.kit).some((k) => k.length) && <KitList kit={who.kit} hideEmpty />}
       </div>
+      <InventoryPanel brute={{ id: who.seedId, levelUps: who.levelUps, choices: who.choices, name: who.name }} settings={settings} />
     </section>
   );
 }
@@ -69,7 +64,7 @@ export function BossPage() {
         <div className="faceoff">
           <Fighter settings={inventory} who={{
             name: c.brute.name, level: c.brute.level, gfx: c.brute.gfx, seedId: c.brute.seedId, levelUps: c.brute.levelUps,
-            choices: hexToChoices(c.bits, c.brute.levelUps), attributes: c.attributes, kit: c.kit,
+            choices: hexToChoices(c.bits, c.brute.levelUps), attributes: c.attributes,
           }} />
           <div className="faceoff-middle">
             <span className="faceoff-vs" aria-hidden="true">VS</span>

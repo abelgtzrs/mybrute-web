@@ -11,7 +11,7 @@ import { bruteNameProblem, classicDay, DAILY_TIME_ZONE, fightsUsedToday, isWaiti
 
 const PAGE_SIZE = 25;
 const LOG_PAGE_SIZE = 50;
-export const LIMITS = { maxBrutes: 1000, dailyFights: 1000, importLevel: 500, xp: 1_000_000, reason: 200 } as const;
+export const LIMITS = { maxBrutes: 1000, dailyFights: 1000, xp: 1_000_000, reason: 200 } as const;
 
 export function requireAdmin(req: FastifyRequest): SessionUser {
   if (!req.user) throw unauthorized();
@@ -400,7 +400,6 @@ export async function setSettings(db: Db, admin: SessionUser, b: unknown) {
   };
   check("maxBrutesDefault", "max_brutes_default", LIMITS.maxBrutes, "The brute limit");
   check("dailyFights", "daily_fights", LIMITS.dailyFights, "Daily fights");
-  check("maxImportLevel", "max_import_level", LIMITS.importLevel, "The import level");
   return withTx(db, async (tx) => {
     await tx.query("select 1 from settings for update");
     const before = await classic.getSettings(tx);
@@ -454,6 +453,7 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
   app.delete<P>("/api/admin/users/:id", async (req) => deleteUser(db, me(req), req.params.id));
 
   app.get<Q>("/api/admin/brutes", async (req) => listBrutes(db, req.query));
+  app.post("/api/admin/brutes", async (req, reply) => { reply.code(201); return classic.createAdminBrute(db, me(req).id, req.body); });
   app.get<P>("/api/admin/brutes/:id", async (req) => getBrute(db, req.params.id));
   app.post<P>("/api/admin/brutes/:id/xp", async (req) => setXp(db, me(req), req.params.id, req.body));
   app.post<P>("/api/admin/brutes/:id/reset-fights", async (req) => resetFights(db, me(req), req.params.id));

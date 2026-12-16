@@ -41,6 +41,7 @@ export class Player {
     return p;
   }
 
+  // seedId is ignored now: the server picks regular brutes' ids
   async newBrute(name: string, seedId = 1000 + Math.floor(Math.random() * 1e6), gfx = "0;0;1;2;3;4;5;6;7;8;9;10;11;12;13;14") {
     const r = await this.call("POST", "/api/brutes", { name, seedId, gfx });
     if (r.status !== 201) throw new Error(`create failed: ${JSON.stringify(r.body)}`);

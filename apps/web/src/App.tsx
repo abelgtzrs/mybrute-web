@@ -1,12 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, hasSomethingToDo } from "./api";
 import { useApi } from "./useApi";
-import { AdminBrute, AdminBrutes } from "./admin/Brutes";
-import { AdminLayout, RequireAdmin } from "./admin/Layout";
-import { AdminOverview } from "./admin/Overview";
-import { AdminFights, AdminLog, AdminSettings } from "./admin/Pages";
-import { AdminPlayer, AdminPlayers } from "./admin/Players";
+import { RequireAdmin } from "./admin/Layout";
 import { RequireAuth, STATIC_SITE, useAuth } from "./auth";
 import { LoginPage, RegisterPage } from "./classic/AuthPages";
 import { CellPage } from "./classic/Cell";
@@ -18,10 +14,6 @@ import { LevelUpPage } from "./classic/LevelUp";
 import { MyBrutesPage } from "./classic/MyBrutes";
 import { OpponentsPage } from "./classic/Opponents";
 import { BossPage } from "./classic/Boss";
-import { GuidePage } from "./guide/GuidePage";
-import { BenchPage } from "./lab/BenchPage";
-import { LabEntry, MobileLabPage } from "./lab/mobile/MobileLabPage";
-import { TournamentsPage } from "./tournaments/TournamentsPage";
 import { LanguagePicker } from "./ui/language";
 import { RankingsPage } from "./classic/Rankings";
 import { ProfilePage } from "./classic/Profile";
@@ -29,8 +21,33 @@ import { HallOfFamePage } from "./classic/HallOfFame";
 import { HomePage } from "./classic/Home";
 import { NewsPage } from "./classic/News";
 import { BrutePicker } from "./classic/BrutePicker";
+import { CapsulePage } from "./classic/Capsule";
 import { TowerClimbPage, TowerPage } from "./classic/Tower";
 import { Portrait } from "./swf/Portrait";
+
+// The Lab, Tournaments, Guide and admin pages load on first visit, so Classic players never download them.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const later = <M,>(load: () => Promise<M>, name: keyof M) => lazy(() => load().then((m) => ({ default: m[name] as ComponentType<any> })));
+const admin = () => import("./admin/Pages");
+const adminBrutes = () => import("./admin/Brutes");
+const adminPlayers = () => import("./admin/Players");
+const mobileLab = () => import("./lab/mobile/MobileLabPage");
+const AdminLayout = later(() => import("./admin/Layout"), "AdminLayout");
+const AdminOverview = later(() => import("./admin/Overview"), "AdminOverview");
+const AdminBrutes = later(adminBrutes, "AdminBrutes");
+const AdminBrute = later(adminBrutes, "AdminBrute");
+const AdminCreateBrute = later(() => import("./admin/CreateBrute"), "AdminCreateBrute");
+const AdminPlayers = later(adminPlayers, "AdminPlayers");
+const AdminPlayer = later(adminPlayers, "AdminPlayer");
+const AdminFights = later(admin, "AdminFights");
+const AdminLog = later(admin, "AdminLog");
+const AdminSettings = later(admin, "AdminSettings");
+const GuidePage = later(() => import("./guide/GuidePage"), "GuidePage");
+const BenchPage = later(() => import("./lab/BenchPage"), "BenchPage");
+const LabEntry = later(mobileLab, "LabEntry");
+const MobileLabPage = later(mobileLab, "MobileLabPage");
+const TournamentsPage = later(() => import("./tournaments/TournamentsPage"), "TournamentsPage");
+const loading = <p className="page-status">Loading…</p>;
 
 /** The "My brutes" link: a badge with the number of brutes with something left to do today, and on hover (or keyboard
  *  focus) a menu of every brute with the top half of its look. Refreshed on every page change. */
@@ -74,7 +91,7 @@ function StaticApp() {
         <div className="masthead-right"><LanguagePicker /></div>
       </header>
       <main>
-        <Routes>
+        <Suspense fallback={loading}><Routes>
           <Route path="/" element={<Navigate to="/lab" replace />} />
           <Route path="/lab" element={<LabEntry />} />
           <Route path="/lab/bench" element={<BenchPage />} />
@@ -83,7 +100,7 @@ function StaticApp() {
           <Route path="/guide" element={<GuidePage />} />
           <Route path="/guide/:page" element={<GuidePage />} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+        </Routes></Suspense>
       </main>
     </div>
   );
@@ -127,7 +144,7 @@ function ServerApp() {
       </header>
       <main>
         {user && <ClassicOnly><BrutePicker /></ClassicOnly>}
-        <Routes>
+        <Suspense fallback={loading}><Routes>
           <Route path="/" element={user ? <HomePage /> : <Home />} />
           <Route path="/news" element={<RequireAuth><NewsPage /></RequireAuth>} />
           <Route path="/tower" element={<RequireAuth><TowerPage /></RequireAuth>} />
@@ -147,6 +164,7 @@ function ServerApp() {
           <Route path="/brutes/new" element={<RequireAuth><CreateBrutePage /></RequireAuth>} />
           <Route path="/brutes/:id" element={<RequireAuth><CellPage /></RequireAuth>} />
           <Route path="/brutes/:id/fight" element={<RequireAuth><OpponentsPage /></RequireAuth>} />
+          <Route path="/brutes/:id/capsule" element={<RequireAuth><CapsulePage /></RequireAuth>} />
           <Route path="/brutes/:id/boss" element={<RequireAuth><BossPage /></RequireAuth>} />
           <Route path="/brutes/:id/level-up" element={<RequireAuth><LevelUpPage /></RequireAuth>} />
           <Route path="/brutes/:id/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />
@@ -158,6 +176,7 @@ function ServerApp() {
             <Route path="players" element={<AdminPlayers />} />
             <Route path="players/:id" element={<AdminPlayer />} />
             <Route path="brutes" element={<AdminBrutes />} />
+            <Route path="brutes/new" element={<AdminCreateBrute />} />
             <Route path="brutes/:id" element={<AdminBrute />} />
             <Route path="fights" element={<AdminFights />} />
             <Route path="settings" element={<AdminSettings />} />
@@ -165,7 +184,7 @@ function ServerApp() {
           </Route>
           <Route path="/admin/fights/:fightId" element={<RequireAdmin><FightPage admin /></RequireAdmin>} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+        </Routes></Suspense>
       </main>
     </div>
   );

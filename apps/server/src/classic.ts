@@ -5,7 +5,7 @@
 import { randomInt } from "node:crypto";
 import {
   bitsToHex, describe, displayLevel, extractStats, hexToChoices, isValidGfx, isValidSeedId, pendingOptions,
-  randomGfx, rankArena, runFight, withArmorGfx, type Choice, type Description, type FighterStats, type FightSpec,
+  randomGfx, randomLabId, rankArena, runFight, withArmorGfx, type Choice, type Description, type FighterStats, type FightSpec,
 } from "@mybrute/engine";
 import { isUniqueViolation, withTx, type Db, type Tx } from "./db";
 import { badRequest, conflict, notFound } from "./errors";
@@ -30,11 +30,11 @@ export interface BruteRow {
   boss_streak: number; boss_day: string | Date | null; boss_attempts: number;
 }
 
-export interface Settings { maxBrutesDefault: number; dailyFights: number; maxImportLevel: number }
+export interface Settings { maxBrutesDefault: number; dailyFights: number }
 export async function getSettings(db: Db | Tx): Promise<Settings> {
   const rows = (await db.query<{ key: string; value: number }>("select key, value from settings")).rows;
   const get = (k: string, d: number) => Number(rows.find((r) => r.key === k)?.value ?? d);
-  return { maxBrutesDefault: get("max_brutes_default", 5), dailyFights: get("daily_fights", 10), maxImportLevel: get("max_import_level", 1) };
+  return { maxBrutesDefault: get("max_brutes_default", 5), dailyFights: get("daily_fights", 10) };
 }
 
 export const kit = (d: Description) => ({ weapons: d.fin.weapons, supers: d.fin.supers, followers: d.fin.followers, perms: d.fin.perms, talents: d.fin.talents });
@@ -99,10 +99,10 @@ export async function ownedBrute(db: Db | Tx, userId: string, bruteId: string, l
 
 // ---------------------------------------------------------------- brutes
 
-// admins may start a brute at any level (the game's maximum is 500); everyone else is capped by the import setting
+// admin brutes may start at any level up to the game's maximum
 export const ADMIN_MAX_LEVEL = 500;
 
-export async function listBrutes(db: Db, userId: string, role: string = "player") {
+export async function listBrutes(db: Db, userId: string) {
   const s = await getSettings(db);
   // the picker's order: dragged brutes first in their order, then the rest in creation order
   const rows = (await db.query<BruteRow>("select * from brutes where owner_id = $1 order by sort_order nulls last, created_at, id", [userId])).rows;
@@ -119,11 +119,12 @@ export async function listBrutes(db: Db, userId: string, role: string = "player"
     brutes: rows.map((b) => ({
       ...summary(b, s, rec.get(b.id) ?? emptyRecord),
       attributes: attributes(describe(b.seed_id, b.level_ups, choicesOf(b))),
+      bits: b.bits, // the roster draws each brute's inventory from its level-up picks
       enteredToday: todo.get(b.id)?.entered ?? false,
       roundsToOpen: todo.get(b.id)?.unopened ?? 0,
       tournamentUnlockLevel: CLASSIC.tournament.unlockLevel,
     })),
-    maxBrutes: limit, maxImportLevel: role === "admin" ? ADMIN_MAX_LEVEL : Math.max(1, s.maxImportLevel),
+    maxBrutes: limit,
   };
 }
 
@@ -139,17 +140,28 @@ export async function reorderBrutes(db: Db, userId: string, body: unknown) {
   });
 }
 
-export async function createBrute(db: Db, userId: string, body: unknown, role: string = "player") {
+/** A regular brute, for anyone: a name and a look with no -1 colours. The server picks its id; it starts at level 1. */
+export async function createBrute(db: Db, userId: string, body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>;
-  const nameProblem = bruteNameProblem(b.name);
-  if (nameProblem) throw badRequest(nameProblem);
+  if (!isValidGfx(b.gfx) || b.gfx.split(";").includes("-1")) throw badRequest("The appearance needs 16 numbers from 0 up, separated by semicolons.");
+  return insertBrute(db, userId, { name: b.name, seedId: randomLabId(), gfx: b.gfx, levelUps: 0, choices: [], admin: false });
+}
+
+/** An admin brute (admin pages only): any id, look, level and level-up choices, flagged so it stays out of rankings and matchmaking. */
+export async function createAdminBrute(db: Db, userId: string, body: unknown) {
+  const b = (body ?? {}) as Record<string, unknown>;
   if (!isValidSeedId(b.seedId)) throw badRequest("The id is a whole number from 1 to 2147483647.");
   if (!isValidGfx(b.gfx)) throw badRequest("The appearance needs 16 numbers separated by semicolons.");
-  // a Lab import may start above level 1, up to the admin's cap; choices are its level-up picks (0/1)
   const levelUps = b.levelUps ?? 0;
-  if (!Number.isInteger(levelUps) || (levelUps as number) < 0 || (levelUps as number) > 499) throw badRequest("The level is a whole number from 1 to 500.");
+  if (!Number.isInteger(levelUps) || (levelUps as number) < 0 || (levelUps as number) >= ADMIN_MAX_LEVEL) throw badRequest(`The level is a whole number from 1 to ${ADMIN_MAX_LEVEL}.`);
   const choices = b.choices ?? [];
   if (!Array.isArray(choices) || choices.length < (levelUps as number) || !choices.every((c) => c === 0 || c === 1)) throw badRequest("Send one level-up choice (0 or 1) per level.");
+  return insertBrute(db, userId, { name: b.name, seedId: b.seedId, gfx: b.gfx, levelUps: levelUps as number, choices: choices as Choice[], admin: true });
+}
+
+async function insertBrute(db: Db, userId: string, b: { name: unknown; seedId: number; gfx: string; levelUps: number; choices: Choice[]; admin: boolean }) {
+  const nameProblem = bruteNameProblem(b.name);
+  if (nameProblem) throw badRequest(nameProblem);
   const name = (b.name as string).trim();
   try {
     return await withTx(db, async (tx) => {
@@ -159,11 +171,9 @@ export async function createBrute(db: Db, userId: string, body: unknown, role: s
       const limit = await bruteLimit(tx, userId);
       const count = Number((await tx.query<{ c: string }>("select count(*) c from brutes where owner_id = $1", [userId])).rows[0].c);
       if (count >= limit) throw conflict(`You already have ${count} of ${limit} brutes. Delete one to make room.`, "brute_limit");
-      const cap = role === "admin" ? ADMIN_MAX_LEVEL : Math.max(1, settings.maxImportLevel);
-      if (displayLevel(levelUps as number) > cap) throw badRequest(`Brutes can be imported up to level ${cap}.`);
       const row = (await tx.query<BruteRow>(
         "insert into brutes (owner_id, name, seed_id, gfx, level_ups, bits, admin_brute) values ($1, $2, $3, $4, $5, $6, $7) returning *",
-        [userId, name, b.seedId, withArmorGfx(b.gfx as string, b.seedId as number, levelUps as number, choices as Choice[]), levelUps, bitsToHex(choices as Choice[], levelUps as number), role === "admin"])).rows[0];
+        [userId, name, b.seedId, withArmorGfx(b.gfx, b.seedId, b.levelUps, b.choices), b.levelUps, bitsToHex(b.choices, b.levelUps), b.admin])).rows[0];
       return { brute: summary(row, settings, emptyRecord) };
     });
   } catch (e) {

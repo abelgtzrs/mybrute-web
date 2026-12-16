@@ -6,6 +6,7 @@ import { RankUpAnimation } from "../classic/RankUpAnimation";
 import { useApi } from "../useApi";
 import { BruteActions } from "./Brutes";
 import { AdminAction, useFlash } from "./kit";
+import { FontSettings } from "../ui/fontPrefs";
 
 type LabBrute = { name: string; id: number; team: 0; levelUps: number; gfx: string; choices: number[] };
 
@@ -51,14 +52,14 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
       {flash}
       <div className="admin-actions">
         <div className="admin-action">
-          <span><strong>Appearance</strong><span className="muted small">Admins can change it any time.</span></span>
-          <ChangeAppearance cell={cell} onSaved={() => done(`${name}'s appearance is saved.`)} />
-        </div>
-        <div className="admin-action">
           <span><strong>Today's tournament</strong><span className="muted small">{cell.todayTournamentId ? "Entered today." : "Not entered today."}</span></span>
           <AdminAction label="Refresh" title={`Refresh ${name}'s daily tournament?`} confirmLabel="Refresh tournament" disabled={!cell.todayTournamentId}
             description={`Today's tournament and its fights are removed, so ${name} can enter a new one. XP and titles from rounds already watched stay.`}
             onConfirm={async () => { await admin.resetTournament(bruteId); return `${name} can enter today's tournament again.`; }} onDone={done} />
+        </div>
+        <div className="admin-action">
+          <span><strong>Appearance</strong><span className="muted small">Admins can change it any time.</span></span>
+          <ChangeAppearance cell={cell} onSaved={() => done(`${name}'s appearance is saved.`)} />
         </div>
         <div className="admin-action">
           <span><strong>Rank up animation</strong><span className="muted small">Plays it here; the rank doesn't change.</span></span>
@@ -67,6 +68,10 @@ function AdminDrawerBody({ cell, labBrute, onChanged }: { cell: Cell; labBrute: 
         <div className="admin-action">
           <span><strong>Lab</strong><span className="muted small">Same id, level-ups and look.</span></span>
           <Link to="/lab" state={{ brute: labBrute }} className="btn ghost">Try a copy</Link>
+        </div>
+        <div className="admin-action">
+          <span><strong>Fonts</strong><span className="muted small">Text size and typefaces, to try them live.</span></span>
+          <FontSettings />
         </div>
       </div>
       {data && <>

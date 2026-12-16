@@ -3,10 +3,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { hexToChoices } from "@mybrute/engine";
 import { api, type Opponent } from "../api";
 import { Portrait } from "../swf/Portrait";
-import { AdminBruteLabel, RankIcon } from "./Rank";
-import { XpBar } from "../ui/BruteKit";
+import { FightPips, XpBar } from "../ui/BruteKit";
 import { FightRow } from "./FightRow";
-import { InventoryControls, InventoryPanel, useInventorySettings } from "../ui/InventoryPanel";
+import { InventoryPanel, useInventorySettings } from "../ui/InventoryPanel";
 import { useApi } from "../useApi";
 
 // small line icons for the stat rows (24x24, drawn with the text colour)
@@ -44,12 +43,14 @@ export function OpponentsPage() {
   const list = useApi(() => api.opponents(id), [id, round]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // one language / owned-only setting for all eight inventories, shown once in the header
+  // one language / owned-only setting for all nine inventories (the defaults: the pickers were taken off this page)
   const inventory = useInventorySettings();
   // skip: the fight is still run and logged on the server; the page just stays here instead of playing it
   const [skip, setSkip] = useState(() => localStorage.getItem(SKIP_KEY) === "1");
   const toggleSkip = (on: boolean) => { setSkip(on); localStorage.setItem(SKIP_KEY, on ? "1" : "0"); };
   const [lastFightId, setLastFightId] = useState<string | null>(null);
+  // phones show your brute as one line until it's opened, so the opponents come first
+  const [expanded, setExpanded] = useState(false);
 
   const fight = async (o: Opponent) => {
     setBusy(o.offerId); setError(null);
@@ -72,24 +73,27 @@ export function OpponentsPage() {
   return (
     <div className="page opponents">
       <header className="page-head">
-        <div>
-          <h1>Choose an opponent</h1>
-          {b && <span className="muted"><RankIcon rank={b.rank} /> {b.name}{b.adminBrute && <> <AdminBruteLabel /></>}, level {b.level}. {b.fightsLeft} of {b.dailyFights} fights left today.</span>}
-        </div>
-        <div className="row">
-          <label className="skip-toggle"><input type="checkbox" checked={skip} onChange={(e) => toggleSkip(e.target.checked)} /> Skip fights</label>
-          <InventoryControls {...inventory} />
-          <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
-        </div>
+        <h1>Choose an opponent</h1>
+        <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
       </header>
       <div className="training">
       {/* left quarter: your brute (look, XP, results, inventory, streak); the rest: the eight opponents */}
       {b && cell.data && (
-        <aside className="panel training-brute" aria-label={b.name}>
+        <aside className={"panel training-brute" + (expanded ? "" : " collapsed")} aria-label={b.name}>
           <Portrait gfx={b.gfx} name={b.name} lazy={false} className="training-portrait" />
           <h2 className="training-name">{b.name}</h2>
+          <p className="training-summary">LV {b.level} · {b.fightsLeft}/{b.dailyFights} fights{skip ? " · skipping" : ""}</p>
+          <button type="button" className="btn ghost small training-toggle" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
+            {expanded ? "Less" : "More"}
+          </button>
           <p className="training-level">Level {b.level} · <strong>{cell.data.winStreak}</strong> win streak</p>
           <XpBar xp={b.xp} required={b.xpRequired} boost={b.boostUntilLevel !== null && b.level < b.boostUntilLevel} />
+          <Stats attributes={cell.data.attributes} />
+          <div className="training-fights">
+            <FightPips left={b.fightsLeft} total={b.dailyFights} />
+            <span className="muted small">{b.fightsLeft} of {b.dailyFights} fights left today</span>
+          </div>
+          <label className="skip-toggle"><input type="checkbox" checked={skip} onChange={(e) => toggleSkip(e.target.checked)} /> Skip fights</label>
           <InventoryPanel brute={{ id: b.seedId, levelUps: b.levelUps, choices: hexToChoices(cell.data.bits, b.levelUps), name: b.name }} settings={inventory} />
         </aside>
       )}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { tournoiParams, tournoiSize } from "@mybrute/engine";
 import { api, type TournamentView } from "../api";
@@ -20,10 +20,21 @@ function BracketSwf({ t, bracket, brutePath }: { t: TournamentView; bracket: Non
     [bracket, brutePath, t.id, t.rank, user?.username],
   );
   const { width, height } = tournoiSize(t.size);
-  // The SWF has a fixed pixel size (noScale), so a narrow screen scrolls this box, not the page
+  // The SWF is drawn at its own pixel size (noScale); a narrower screen shrinks the whole player to its width.
+  // A CSS transform keeps clicks right: Ruffle reads pointer positions in the player's own, unscaled coordinates.
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(Math.min(1, el.clientWidth / width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width]);
   return (
-    <div className="tournoi-box">
-      <SwfPlayer swf="tournoi.swf" params={params} label="Tournament bracket" allowScript className="tournoi" style={{ width, height }} />
+    <div ref={box} className="tournoi-box" style={{ maxWidth: width, height: height * scale }}>
+      <SwfPlayer swf="tournoi.swf" params={params} label="Tournament bracket" allowScript className="tournoi"
+        style={{ width, height, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: "0 0" }} />
     </div>
   );
 }

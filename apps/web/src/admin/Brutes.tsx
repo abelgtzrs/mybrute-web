@@ -19,6 +19,7 @@ export function AdminBrutes() {
         <SearchBox value={values.q} onSearch={(q) => set({ q })} label="Search brutes" placeholder="Name, brute id or owner" />
         <Segments label="Show" value={values.filter} onChange={(filter) => set({ filter })} options={[["", "All brutes"], ["pending", "Level-up waiting"]]} />
         <Segments label="Order" value={values.sort} onChange={(sort) => set({ sort })} options={[["", "Newest"], ["level", "Highest level"], ["name", "Name"]]} />
+        <Link to="/admin/brutes/new" className="btn small">New admin brute</Link>
       </div>
       {error && <p className="field-error" role="alert">{error.message}</p>}
       <div className="admin-scroll" aria-busy={loading}>

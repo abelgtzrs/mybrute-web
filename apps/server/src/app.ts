@@ -39,8 +39,8 @@ export async function buildApp({ db, webDist = null, logger = false }: AppOption
   await app.register(authPlugin, { db });
 
   type P = { Params: { id: string } };
-  app.get("/api/brutes", async (req) => classic.listBrutes(db, requireUser(req).id, requireUser(req).role));
-  app.post("/api/brutes", async (req, reply) => { reply.code(201); return classic.createBrute(db, requireUser(req).id, req.body, requireUser(req).role); });
+  app.get("/api/brutes", async (req) => classic.listBrutes(db, requireUser(req).id));
+  app.post("/api/brutes", async (req, reply) => { reply.code(201); return classic.createBrute(db, requireUser(req).id, req.body); });
   app.get<P>("/api/brutes/:id", async (req) => classic.getCell(db, requireUser(req).id, req.params.id, requireUser(req).role));
   app.put<P>("/api/brutes/:id/appearance", async (req) => classic.changeAppearance(db, requireUser(req).id, req.params.id, req.body, requireUser(req).role));
   app.put<P>("/api/brutes/:id/name", async (req) => classic.renameBrute(db, requireUser(req).id, req.params.id, req.body, requireUser(req).role));

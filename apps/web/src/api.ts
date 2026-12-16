@@ -104,7 +104,7 @@ export interface BruteSummary {
   xp: number; xpRequired: number; pendingLevelUp: boolean; fightsLeft: number; dailyFights: number;
   record: { fights: number; wins: number; losses: number; draws: number }; createdAt: string; attributes?: Attributes;
   // only in the brute list (GET /api/brutes): today's tournament entered? unopened rounds from any day?
-  enteredToday?: boolean; roundsToOpen?: number;
+  enteredToday?: boolean; roundsToOpen?: number; bits?: string;
   bossAttemptLeft: boolean | null; // boss attempt still there today (null below the boss's unlock level)
   tournamentUnlockLevel?: number; // only in the brute list
 }
@@ -159,8 +159,8 @@ export const api = {
   login: (username: string, password: string) => request<{ user: User }>("POST", "/api/auth/login", { username, password }),
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout"),
 
-  brutes: () => request<{ brutes: BruteSummary[]; maxBrutes: number; maxImportLevel: number }>("GET", "/api/brutes"),
-  createBrute: (b: { name: string; seedId: number; gfx: string; levelUps?: number; choices?: number[] }) => request<{ brute: BruteSummary }>("POST", "/api/brutes", b),
+  brutes: () => request<{ brutes: BruteSummary[]; maxBrutes: number }>("GET", "/api/brutes"),
+  createBrute: (b: { name: string; gfx: string }) => request<{ brute: BruteSummary }>("POST", "/api/brutes", b),
   cell: (id: string) => request<Cell>("GET", `/api/brutes/${id}`),
   changeAppearance: (id: string, gfx: string) => request<{ ok: true; gfx: string }>("PUT", `/api/brutes/${id}/appearance`, { gfx }),
   acceptRankUp: (id: string) => request<{ ok: true; rank: RankInfo }>("POST", `/api/brutes/${id}/rank-up`),
@@ -222,7 +222,7 @@ export const api = {
 // ---------------------------------------------------------------- admin
 
 export interface Paged { total: number; page: number; pageSize: number }
-export interface Settings { maxBrutesDefault: number; dailyFights: number; maxImportLevel: number }
+export interface Settings { maxBrutesDefault: number; dailyFights: number }
 export interface LogEntry {
   id: string; at: string; admin: { id: string | null; username: string }; action: string;
   target: { kind: "user" | "brute" | "settings"; id: string | null; label: string }; detail: Record<string, unknown>;
@@ -272,11 +272,12 @@ export const admin = {
   transfer: (id: string, username: string) => request<Ok>("POST", `/api/admin/brutes/${id}/transfer`, { username }),
   undoLevelUp: (id: string) => request<Ok>("POST", `/api/admin/brutes/${id}/undo-level-up`),
   deleteBrute: (id: string) => request<Ok>("DELETE", `/api/admin/brutes/${id}`),
+  createBrute: (b: { name: string; seedId: number; gfx: string; levelUps: number; choices: number[] }) => request<{ brute: BruteSummary }>("POST", "/api/admin/brutes", b),
 
   fights: (q: { q?: string; result?: string; brute?: string; page?: number }) => request<Paged & { fights: AdminFight[] }>("GET", `/api/admin/fights${qs(q)}`),
   fight: (id: string) => request<{ fight: FightDetail; brute: BruteSummary; owner: { id: string; username: string } }>("GET", `/api/admin/fights/${id}`),
 
-  settings: () => request<{ settings: Settings; limits: { maxBrutes: number; dailyFights: number; importLevel: number; xp: number; reason: number } }>("GET", "/api/admin/settings"),
+  settings: () => request<{ settings: Settings; limits: { maxBrutes: number; dailyFights: number; xp: number; reason: number } }>("GET", "/api/admin/settings"),
   saveSettings: (s: Partial<Settings>) => request<{ settings: Settings }>("POST", "/api/admin/settings", s),
 
   log: (q: { page?: number; kind?: string }) => request<Paged & { entries: LogEntry[] }>("GET", `/api/admin/log${qs(q)}`),
