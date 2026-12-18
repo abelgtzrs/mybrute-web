@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, hasSomethingToDo } from "./api";
 import { useApi } from "./useApi";
@@ -77,17 +77,42 @@ function MyBrutesNav() {
   );
 }
 
+/** The page links. On phones they fold behind a ☰ button and open as a list under the masthead; a link, a tap
+ *  outside or Escape closes it. */
+function MainNav({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="main-nav" ref={box}>
+      <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="main-nav" aria-label="Menu" onClick={() => setOpen(!open)}>
+        <span aria-hidden="true">☰</span>
+      </button>
+      <nav id="main-nav" aria-label="Main" className={open ? "open" : undefined}>{children}</nav>
+    </div>
+  );
+}
+
 /** The server-free build: the Lab, Tournaments and Guide, open to everyone, saving in the browser. */
 function StaticApp() {
   return (
     <div className="app">
       <header className="masthead">
         <Link to="/lab" className="wordmark">MyBrute<span>++</span></Link>
-        <nav aria-label="Main">
+        <MainNav>
           <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>
           <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>
           <NavLink to="/guide">Guide</NavLink>
-        </nav>
+        </MainNav>
         <div className="masthead-right"><LanguagePicker /></div>
       </header>
       <main>
@@ -118,7 +143,7 @@ function ServerApp() {
     <div className="app">
       <header className="masthead">
         <Link to="/" className="wordmark">MyBrute<span>++</span></Link>
-        <nav aria-label="Main">
+        <MainNav>
           {user ? <MyBrutesNav /> : <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span></NavLink>}
           {user && <NavLink to="/rankings"><span className="nav-long">Rankings</span><span className="nav-short">Ranks</span></NavLink>}
           {user && <NavLink to="/tower">Tower</NavLink>}
@@ -127,7 +152,7 @@ function ServerApp() {
           {user?.role === "admin" && <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>}
           <NavLink to="/guide">Guide</NavLink>
           {user?.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
-        </nav>
+        </MainNav>
         {/* language and account stay on the right; every page link sits on the left, after the wordmark */}
         <div className="masthead-right">
           <ServerClock />

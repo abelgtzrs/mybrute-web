@@ -7,7 +7,8 @@ import { THEMES, type Lab, type Theme } from "./useLab";
 const ARENA_IDS = [0, 1, 2, ...Array.from({ length: 12 }, (_, r) => rankArena(r))];
 const arenaLabel = (id: number) => (arenaRank(id) === null ? String(id) : `${id} (rank ${arenaRank(id)})`);
 
-export function FightFields({ lab }: { lab: Lab }) {
+/** `theme={false}` leaves the theme out (the phone Lab puts it in its menu: see ThemeField). */
+export function FightFields({ lab, theme: withTheme = true }: { lab: Lab; theme?: boolean }) {
   const { spec, dispatch, theme, pickTheme } = lab;
   return (
     <>
@@ -37,14 +38,20 @@ export function FightFields({ lab }: { lab: Lab }) {
           ))}
         </select>
       </label>
-      <label>
-        Theme
-        <select value={theme} onChange={(e) => pickTheme(e.target.value as Theme)}>
-          {THEMES.map(([k, label]) => (
-            <option key={k} value={k}>{label}</option>
-          ))}
-        </select>
-      </label>
+      {withTheme && <ThemeField theme={theme} pickTheme={pickTheme} />}
     </>
+  );
+}
+
+export function ThemeField({ theme, pickTheme, className }: Pick<Lab, "theme" | "pickTheme"> & { className?: string }) {
+  return (
+    <label className={className}>
+      Theme
+      <select value={theme} onChange={(e) => pickTheme(e.target.value as Theme)}>
+        {THEMES.map(([k, label]) => (
+          <option key={k} value={k}>{label}</option>
+        ))}
+      </select>
+    </label>
   );
 }

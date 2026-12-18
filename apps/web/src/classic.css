@@ -5,7 +5,10 @@
 .account { display: inline-flex; align-items: center; gap: 10px; }
 .masthead nav a, .account { white-space: nowrap; }
 /* page links fill the space after the wordmark (left); language and account sit on the right */
+.main-nav { flex: 1; min-width: 0; display: flex; align-items: center; }
 .masthead nav { flex: 1; min-width: 0; }
+/* the ☰ button exists only on phones */
+.nav-toggle { display: none; }
 /* "My brutes" hover menu: every brute with the top half of its look */
 .nav-menu { position: relative; }
 .brute-menu { display: none; position: absolute; top: 100%; left: -10px; z-index: 50; min-width: 230px; max-height: 70vh; overflow-y: auto;
@@ -27,21 +30,26 @@
 @media (max-width: 699px) {
   .masthead { padding: 8px 12px; gap: 10px; }
   .wordmark { font-size: 21px; }
-  /* admins have three more links than fit: the row scrolls sideways instead of widening the page */
-  .masthead nav { gap: 12px; font-size: 14px; min-width: 0; overflow-x: auto; }
-  .masthead nav > * { flex: none; }
+  /* the page links fold behind ☰ and open as a full-width list under the masthead */
+  .masthead { position: relative; }
+  .main-nav { flex: 0 0 auto; }
+  .nav-toggle { display: inline-grid; place-items: center; width: 40px; height: 36px; padding: 0; border: 1px solid var(--leather-3); border-radius: var(--radius-control);
+    background: var(--leather-2); color: var(--on-leather); font-size: 20px; line-height: 1; cursor: pointer; }
+  .nav-toggle[aria-expanded="true"] { border-color: var(--gold); }
+  .masthead nav { display: none; }
+  .masthead nav.open { display: grid; gap: 2px; position: absolute; top: 100%; left: 0; right: 0; z-index: 60; padding: 6px 12px 10px;
+    background: var(--night); border-bottom: 1px solid var(--edge); box-shadow: var(--shadow-panel); font-size: 16px; }
+  .masthead nav.open a { display: block; padding: 10px 8px; border-bottom: 0; border-left: 3px solid transparent; }
+  .masthead nav.open a.active { border-left-color: var(--gold); }
   .account .muted { display: none; }
   .masthead-right { gap: 10px; }
   /* no hover on phones, and the link row scrolls sideways (it would clip the menu) */
   .nav-menu .brute-menu { display: none !important; }
-  .nav-long { display: none; }
-  .nav-short { display: inline; }
 }
 @media (max-width: 380px) {
   .masthead { padding: 8px 10px; }
   .wordmark { font-size: 19px; }
   .server-clock { display: none; }
-  .masthead nav { gap: 9px; font-size: 13px; }
 }
 .account .link { color: var(--on-leather); font-weight: 800; }
 .small { font-size: var(--t-meta); }
@@ -162,7 +170,36 @@
 .create-form h2 { margin: 8px 0 0; }
 .create-import { display: grid; grid-template-columns: minmax(0, 1fr) 6em; gap: 6px 10px; padding-bottom: 12px; border-bottom: 1.5px solid var(--paper-edge); }
 .create-import .hint { grid-column: 1 / -1; margin: 0; }
-@media (max-width: 699px) { .create-grid { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .create-preview, .create-form { overflow: visible; } }
+/* phones: the whole page fits the screen with no scrolling: a short header, the preview as one row
+   (portrait beside the name), and the look's dropdowns three to a row */
+@media (max-width: 699px) {
+  .page.create { gap: 6px; }
+  .create > .page-head { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .create > .page-head h1 { font-size: min(var(--t-title), 7vw); margin: 0; }
+  .create > .page-head .muted { font-size: 12px; }
+  .create > .page-head .btn { flex: none; min-height: 44px; }
+  .create-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 6px; }
+  .create-preview { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; column-gap: 12px; row-gap: 0; padding: 6px 12px; overflow: visible; }
+  .create-portrait { grid-row: span 2; width: 56px; }
+  .create-name { font-size: 22px; overflow-wrap: anywhere; }
+  /* the form keeps its own scroll only as a fallback for very short screens */
+  .create-form { padding: 10px 12px; gap: 6px; }
+  .create-form h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .create .gfx-editor { display: grid; gap: 6px; }
+  .create .gfx-editor > .row { margin: 0; gap: 6px; flex-wrap: nowrap; }
+  .create .gfx-editor > .row .btn { flex: 1 1 0; min-height: 40px; }
+  /* the lock tip, the raw appearance string and the armor note: the dropdowns cover the look on a phone */
+  .create .gfx-editor .hint, .create .gfx-editor > label.wide { display: none; }
+  /* armor is always off at creation (it comes from the Armor skill), so its locked dropdown is left out */
+  .create .gfx-grid label:has(select:disabled) { display: none; }
+  .create .gfx-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; margin: 0; }
+  .create .gfx-grid label { gap: 1px; font-size: 11px; min-width: 0; }
+  .create .gfx-head { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .create .gfx-lock { float: right; min-width: 24px; min-height: 20px; }
+  .create .gfx-grid select { width: 100%; min-width: 0; min-height: 38px; padding: 2px 4px; font-size: 14px; }
+  .create-form > .row { margin: 0; }
+  .create-form > .row .btn { flex: 1; min-height: 44px; }
+}
 
 /* the cell */
 /* the cell has no page header: its grid takes the stretching row */
@@ -344,10 +381,9 @@
   }
   /* a smaller brute strip */
   .brute-picker { margin: -4px 0 6px; }
-  .brute-picker.brute-picker a { padding: 2px 5px; gap: 1px; }
+  .brute-picker.brute-picker a { padding: 1px 3px; gap: 0; }
   .brute-picker .picker-face { width: 32px; height: 32px; }
-  .brute-picker .picker-name { max-width: 64px; font-size: 13px; }
-  .brute-picker .picker-mark { font-size: 12px; padding: 0 5px; }
+  .brute-picker .picker-name { max-width: 64px; font-size: 12px; }
 }
 /* the cell fills what's left under the brute strip, so its tabs stay on screen instead of scrolling away */
 main:has(> .page.cell) { display: flex; flex-direction: column; overflow: hidden; }
@@ -403,7 +439,7 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
 @media (max-width: 1499px) { .opponent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 699px) {
   .opponent-grid { gap: 8px; padding: 2px; }
-  .opponent .opponent-fight.btn.play { min-height: 44px; }
+  .opponent .opponent-fight.btn.play { min-height: 36px; }
   /* two cards per row: fixed px text, since 4cqi of a half-width card would be about 7px */
   .opponent .opponent-left { font-size: 12px; }
   /* your brute's strip: a narrower inventory leaves the name, level and XP room for the larger phone text */
@@ -419,13 +455,28 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
   .training-brute.collapsed .training-toggle { grid-area: toggle; }
   .training-brute.collapsed .training-summary { display: block; grid-area: summary; margin: 0; font-size: var(--t-small); font-weight: 700; color: var(--ink-2); }
 
-  /* opponent cards stacked to fit half the screen: name / portrait beside inventory / 2x2 stats / Fight */
-  .opponent-grid > .opponent.panel { padding: 6px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "title title" "portrait inv" "stats stats" "fight fight"; gap: 6px; align-items: start; }
+  /* two rows that scroll sideways, two cards on screen at a time. The server lists the slots in pairs (two real, two
+     first choice, two strong, two elite) and the grid fills column by column, so each row gets one of each type */
+  .training-opponents > .opponent-grid, .training .opponent-grid {
+    grid-template-columns: none; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: calc((100% - 8px) / 2);
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
+  }
+  .opponent-grid > li { scroll-snap-align: start; }
+  /* a mouse drag (useDragScroll) moves the row freely; it snaps again once let go */
+  .opponent-grid.dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+  /* shorter cards: name / small portrait over the stats, beside the inventory / Fight */
+  .opponent-grid > .opponent.panel { padding: 6px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "title title" "portrait inv" "stats inv" "fight fight"; gap: 4px 6px; align-items: start; }
   .opponent .opponent-left, .opponent .opponent-head { display: contents; }
   .opponent-title { grid-area: title; flex-wrap: wrap; row-gap: 2px; }
-  .opponent .opponent-portrait-box { grid-area: portrait; height: auto; align-self: stretch; }
-  .opponent .opponent-head .opponent-stats { grid-area: stats; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 1.15em; gap: 4px; }
-  .opponent .opponent-head .opponent-stats div { padding: 0.2em 0.45em; }
+  /* the whole brute, as tall as the inventory leaves room for above the stats (the portrait row is the flexible one).
+     contain: size keeps the picture's own 350px from sizing the row; the inner row is pinned to the box for the
+     same reason, or height: 100% would resolve against a row the picture itself stretched, and crop it */
+  .opponent .opponent-portrait-box { grid-area: portrait; align-self: stretch; height: auto; max-height: none; min-height: 60px;
+    contain: size; grid-template-rows: minmax(0, 1fr); }
+  .opponent .opponent-portrait { width: auto; min-width: 0; height: 100%; min-height: 0; max-height: 100%; aspect-ratio: 90 / 175; }
+  .opponent .opponent-head .opponent-stats { grid-area: stats; grid-template-columns: minmax(0, 1fr); font-size: 0.85em; gap: 2px; }
+  .opponent .opponent-head .opponent-stats div { padding: 0 0.45em; }
   .opponent .opponent-fight.btn.play { grid-area: fight; }
   .opponent .opponent-inv { grid-area: inv; padding: 2px; }
   .opponent .opponent-title .opponent-name { flex: 1 0 100%; }
@@ -514,28 +565,31 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
 .compare thead th { font-size: var(--t-meta); font-weight: 800; color: var(--ink-2); text-align: right; }
 .compare tbody th { text-align: left; font-weight: 600; color: var(--ink-2); }
 .compare td { text-align: right; font-weight: 800; }
-/* narrow screens: the stage, then both brutes under it (each 40% of the stage's height, its inventory on the outer side),
-   then the result. .fight-center steps aside so the stage and the details become rows of the layout grid. */
+/* narrow screens, top to bottom: the stage; one row with brute 0 | stats ... stats | brute 1; one row with
+   inventory 0 ... inventory 1; then the result. .fight-center and each .fight-fighter step aside (display: contents)
+   so their parts become cells of the layout grid. */
 @media (max-width: 899px) {
   .fight-layout { container-type: inline-size; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 10px; }
   .fight-center { display: contents; }
   .fight-stage { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: min(100%, 500px); }
   /* the result grows to its content: no scrolling inside it (only the long fight log keeps its own scroll) */
-  .fight-details { grid-column: 1 / -1; grid-row: 3; contain: none; height: auto; }
+  .fight-details { grid-column: 1 / -1; grid-row: 4; contain: none; height: auto; }
   .fight-view { flex: none; overflow: visible; }
   .fight-log { max-height: 60vh; overflow-y: auto; }
   .fight-waiting { padding: 16px 0; }
-  /* each brute at the top of its half: body with its stats going down, inventory on the outer side */
-  .fight-fighter, .fight-fighter.team-1 {
-    grid-row: 2; justify-self: stretch; max-width: none; padding-bottom: 0;
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; align-content: start; gap: 6px;
-  }
-  .fight-fighter.team-0 .editor-inventory { order: -1; }
-  /* inventories 25% wider than an even split (5:3), on the outer side of each brute */
-  .fight-fighter.team-0 { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
-  .fight-fighter.team-1 { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); }
-  .fight-brute { gap: 6px; }
-  .fight-brute .opponent-stats { font-size: 13px; }
+  .fight-fighter, .fight-fighter.team-1 { display: contents; }
+  /* row 2: each body at its outer edge with its stats on the inner side, open space between the two */
+  .fight-brute { grid-row: 2; width: auto; grid-template-columns: auto auto; align-items: center; gap: 6px; }
+  .team-0 > .fight-brute { grid-column: 1; justify-self: start; }
+  .team-1 > .fight-brute { grid-column: 2; justify-self: end; }
+  .team-1 > .fight-brute .opponent-stats { order: -1; }
+  /* the right brute mirrors the left: each stat reads number, then icon */
+  .team-1 > .fight-brute .opponent-stats div { flex-direction: row-reverse; }
+  .fight-brute .opponent-stats { width: auto; font-size: 13px; }
+  /* row 3: the inventories, at the far left and the far right */
+  .fight-fighter .editor-inventory { grid-row: 3; width: 60%; }
+  .team-0 > .editor-inventory { grid-column: 1; justify-self: start; }
+  .team-1 > .editor-inventory { grid-column: 2; justify-self: end; }
   /* the stage is min(width, 500px) wide and 3/5 as tall */
   .fight-fighter .fight-portrait { width: auto; height: calc(min(100cqi, 500px) * 0.6 * 0.4); }
   /* one line for both names and levels */
@@ -559,8 +613,24 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
 .rank-banner-close { border: 0; background: none; color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; padding: 0 4px; }
 
 /* level-up */
-.levelup-card { align-self: start; justify-self: center; width: min(820px, 100%); max-height: 100%; overflow-y: auto; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; padding: 22px; }
+.levelup-card { align-self: start; justify-self: center; width: min(820px, 100%); max-height: 100%; overflow-y: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; padding: 22px; }
 .levelup-portrait { width: 150px; }
+/* the portrait, then the stats and the inventory on its right */
+.levelup-brute { display: grid; grid-template-columns: 150px auto; gap: 12px; align-items: start; }
+/* stats, then the inventory on their right */
+.levelup-side { display: grid; grid-template-columns: minmax(110px, auto) 112px; gap: 8px; align-items: start; min-width: 0; }
+.levelup-side .editor-inventory { grid-area: auto; contain: none; height: auto; border: 0; padding: 0; }
+.levelup-side .inventory-swf { display: block; width: 100%; height: auto; aspect-ratio: 330 / 600; }
+/* the stats as one box, one per row: name on the left, value on the right */
+.levelup-stats { margin: 0; display: grid; padding: 3px 8px; background: var(--paper-lo); border-radius: 10px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4); }
+.levelup-stats div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 2px 0; }
+.levelup-stats div + div { border-top: 1px solid var(--paper-edge); }
+.levelup-stats dt { font-size: var(--t-meta); font-weight: 800; color: var(--ink-2); }
+.levelup-stats dd { margin: 0; font: 16px/1.05 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* the picked reward's effect: the new value, and the change beside it */
+.levelup-stats .stat-delta { margin-right: 4px; font: 800 var(--t-meta) var(--font-body); }
+.levelup-stats .up dd, .levelup-stats .up .stat-delta { color: var(--grass); }
+.levelup-stats .down dd, .levelup-stats .down .stat-delta { color: var(--team1); }
 .levelup-body { display: grid; gap: 12px; align-content: start; }
 .levelup-body h1 { font: 30px/1.1 var(--font-display); margin: 0; }
 .levelup-body p { margin: 0; }
@@ -575,10 +645,19 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
 .option-card[aria-checked="true"] { border-color: var(--ink); background: var(--gold-tint); box-shadow: inset 6px 0 0 var(--kind), 0 0 0 2px var(--gold); }
 .option-kind { font-size: var(--t-meta); font-weight: 800; color: var(--kind); }
 .option-name { font: 22px/1.15 var(--font-display); }
+/* a reward with a picture (skill icon, weapon or pet): the picture on the left, kind and name beside it */
+.option-card:has(.reward-art) { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-content: center; }
+.option-card .reward-art { grid-row: span 2; width: 48px; height: 48px; align-self: center; }
 @media (max-width: 699px) {
   .levelup-card { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .levelup-portrait { width: 110px; }
-  .options { grid-template-columns: minmax(0, 1fr); width: 100%; }
+  .levelup-brute { width: 100%; grid-template-columns: 110px minmax(0, 1fr); }
+  .levelup-side { grid-template-columns: minmax(0, 1fr) 45%; }
+  /* the two rewards stay side by side; the names wrap instead */
+  .options { width: 100%; gap: 8px; }
+  .option-card { padding: 10px 10px 10px 14px; }
+  .option-name { font-size: 18px; overflow-wrap: anywhere; }
+  .option-card .reward-art { width: 36px; height: 36px; }
 }
 
 /* history */
@@ -657,6 +736,29 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
   /* 20 characters at this size fit a half-width card on a 390px phone; narrower phones may wrap */
   .faceoff-side .faceoff-name { font-size: 15px; overflow-wrap: anywhere; }
   .faceoff-portrait { width: 70%; }
+  /* The whole page fits the screen height (a Galaxy S26 included): the face-off takes the page's stretching row and
+     each inventory gets whatever height is left in its card, drawn to scale (the SVG letterboxes itself). */
+  .page.boss-page { gap: 6px; }
+  .boss-page > .page-head { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .boss-page > .page-head h1 { font-size: min(var(--t-title), 6.4vw); margin: 0; }
+  .boss-page > .page-head .muted { font-size: 12px; }
+  .boss-page > .page-head .btn { flex: none; min-height: 44px; }
+  /* the language and "Owned only" controls take a row of their own here; the inventories use the site defaults */
+  .boss-page .inventory-controls { display: none; }
+  .faceoff { min-height: 0; height: 100%; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+  .faceoff-middle { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 10px; }
+  .faceoff-middle p { margin: 0; flex: 1 1 160px; font-size: 12px; }
+  .faceoff-vs { font-size: 30px; }
+  .faceoff-challenge { min-height: 44px; }
+  .faceoff-side { min-height: 0; }
+  .faceoff-info { gap: 3px; }
+  .faceoff-portrait { width: 40%; }
+  .faceoff-side .faceoff-name { font-size: 14px; }
+  .faceoff-level { font-size: 12px; }
+  .faceoff-side .opponent-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 13px; }
+  .faceoff-side .opponent-stats .stat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .faceoff-side .editor-inventory { flex: 1 1 0; min-height: 0; width: 100%; aspect-ratio: auto; }
+  .faceoff-side .editor-inventory .inventory-swf { width: 100%; height: 100%; aspect-ratio: auto; }
 }
 
 /* profiles */
@@ -686,17 +788,17 @@ main:has(> .page.cell) > .page.cell { flex: 1 1 0; min-height: 0; height: auto; 
 .brute-picker ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; height: 100%; }
 .brute-picker li { flex: none; border-radius: var(--radius-control); }
 .brute-picker li.dragging { opacity: 0.4; }
-.brute-picker a { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: auto auto; grid-template-areas: "face name" "face mark"; align-content: center; justify-items: start; gap: 2px 6px; padding: 4px 8px; border-radius: var(--radius-control); color: var(--paper-hi); text-decoration: none; font-size: var(--t-meta); font-weight: 700; }
+/* the face with the name under it */
+.brute-picker a { height: 100%; box-sizing: border-box; display: grid; grid-template-areas: "face" "name"; align-content: center; justify-items: center; gap: 0; padding: 1px 4px; border-radius: var(--radius-control); color: var(--paper-hi); text-decoration: none; font-size: var(--t-meta); font-weight: 700; }
 /* flat on the page background: the current brute is marked by a gold line under it, not a box */
 .brute-picker li.current a { box-shadow: inset 0 -2px 0 var(--gold); }
-.brute-picker li.current .picker-name { color: var(--gold-hi); }
-.brute-picker a:hover .picker-name { color: var(--gold-hi); }
-.picker-face { grid-area: face; width: 40px; height: 40px; overflow: hidden; display: block; }
+.picker-face { grid-area: face; width: 36px; height: 36px; overflow: hidden; display: block; }
 .picker-face .portrait { background: none; }
 .picker-name { grid-area: name; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker-mark { grid-area: mark; font-size: 10px; text-transform: none; padding: 0 5px; border-radius: 999px; }
-.picker-mark.todo { background: var(--gold); color: var(--x-on-accent, #2a1a0e); }
-.picker-mark.done { color: var(--paper-lo); }
+/* orange: something left to do today; white: done */
+.picker-name.todo { color: var(--gold); }
+.picker-name.done { color: #fff; }
+.brute-picker a:hover .picker-name { text-decoration: underline; }
 
 /* home */
 .page.home-page, .page.news-page { height: auto; grid-template-rows: none; align-content: start; }

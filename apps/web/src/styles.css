@@ -748,6 +748,164 @@ label.wide {
   .toolbar-fields {
     margin-left: 0;
   }
+  /* only Menu, Teams & arena and Play fight are left on the bar: no sideways scroll (it would clip the menu) */
+  .lab .toolbar {
+    overflow: visible;
+    align-items: center;
+    gap: 8px;
+  }
+  .lab .toolbar > .btn.play {
+    margin-left: auto;
+  }
+  /* a third shorter than the usual tap height, so the bar leaves more room for the workspace */
+  .lab .toolbar > .btn,
+  .lab .toolbar .toolbar-menu > summary {
+    min-height: 27px;
+    padding-block: 2px;
+  }
+  .lab .toolbar > .btn.play {
+    min-height: 31px;
+    font-size: 17px;
+  }
+}
+/* the Lab's phone menu: New fight, Open, Save, Copy payload, Parameters and Mobile Lab in a drop-down list */
+.toolbar-menu {
+  position: relative;
+}
+.toolbar-menu > summary {
+  list-style: none;
+}
+.toolbar-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.toolbar-menu > summary::after {
+  content: " \25BE";
+}
+.toolbar-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--leather-2);
+  box-shadow: var(--shadow-panel);
+}
+.toolbar-menu-list .btn,
+.toolbar-menu-list > [data-keep-menu] > .btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+}
+/* the teams and fight settings dialog keeps the toolbar's dark leather, which those controls are styled for */
+.dialog.lab-setup {
+  background: var(--leather-2);
+  color: var(--on-leather);
+}
+.lab-setup .dialog h2,
+.lab-setup h2 {
+  color: var(--paper);
+}
+/* the teams in the dialog: side by side (team 0, VS, team 1), each team's brutes stacked in a column.
+   Team 1 is mirrored: it comes from the right, its portraits face left and its colour stripe is on the right. */
+.lab-setup.dialog .versus {
+  flex-direction: row;
+  align-items: start;
+  gap: 6px;
+  margin: 0;
+}
+.lab-setup.dialog .versus > .team {
+  flex: 1 1 0;
+}
+/* top row: the name, then Extras and + (team 0: + right of Extras; team 1 mirrored: + left of Extras) */
+.lab-setup.dialog .team {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "name extras add" "tiles tiles tiles";
+  row-gap: 6px;
+}
+.lab-setup.dialog .team-1 {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas: "add extras name" "tiles tiles tiles";
+}
+.lab-setup.dialog .team > .team-name {
+  justify-self: start;
+}
+.lab-setup.dialog .team-1 > .team-name {
+  justify-self: end;
+}
+.lab-setup.dialog .tiles,
+.lab-setup.dialog .team-1 .tiles {
+  flex-direction: column;
+  overflow: visible;
+}
+/* each brute: a 44px chip showing the portrait's head and shoulders; name and level centred in its height */
+.lab-setup.dialog .tile {
+  width: 100%;
+  height: 44px;
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.lab-setup.dialog .tile-portrait {
+  align-self: start;
+}
+.lab-setup.dialog .tile-text {
+  align-self: center;
+  line-height: 1.1;
+}
+.lab-setup.dialog .tile-level {
+  display: block;
+}
+.lab-setup.dialog .tile-text {
+  min-width: 0;
+}
+.lab-setup.dialog .tile-name {
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lab-setup.dialog .team-1 .tile {
+  grid-template-columns: minmax(0, 1fr) 40px;
+  padding: 0 2px 0 22px;
+  text-align: right;
+  border-width: 1px 4px 1px 1px;
+  border-left-color: var(--edge);
+  border-right-color: var(--team1);
+}
+/* team 1's × moves to the left corner, away from its portrait */
+.lab-setup.dialog .team-1 .tile-remove {
+  right: auto;
+  left: 2px;
+}
+.lab-setup.dialog .team-1 .tile .tile-portrait {
+  order: 1;
+  transform: scaleX(-1);
+}
+.lab-setup.dialog :is(.extras-body, .add-form) {
+  width: min(320px, calc(100vw - 64px));
+}
+.lab-setup.dialog .vs {
+  align-self: center;
+  font-size: 18px;
+}
+/* the theme picker at the bottom of the phone menu */
+.toolbar-menu-theme {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--edge);
+  color: var(--on-leather);
+}
+.toolbar-menu-theme select {
+  width: 100%;
+}
+.lab-setup .toolbar-fields {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  margin: 0;
 }
 
 /* three sections side by side: teams, editor, arena (fight, log, statistics and achievements are tabs inside the arena).
@@ -1289,6 +1447,20 @@ label.wide {
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel);
 }
+.bits-copy {
+  margin: 6px 0 0;
+}
+/* the level-ups title row: the heading on the left, the Bits button on the right */
+.levelups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.levelups-head > h3 {
+  margin: 0;
+  min-width: 0;
+}
 .editor-extra .gfx-grid {
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 4px 6px;
@@ -1347,44 +1519,88 @@ label.wide {
   .editor-tabs > .tab-panel {
     overflow: visible;
   }
-  /* level, id and its two buttons don't fit one row */
+  /* level and id share a row: the id box shrinks to make room for its Random and Find ID buttons */
   .editor-fields .editor-line {
     flex-wrap: wrap;
   }
   .editor-fields .editor-line .id-field {
-    flex: 1 0 100%;
+    flex: 1 1 0;
+    min-width: 0;
   }
   .id-field .input-with-btn {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
   .editor-fields .editor-line .id-field input {
     flex: 1;
-    min-width: 6em;
+    min-width: 4.5em;
   }
   .col-editor :is(.btn.small, select) {
     min-height: 36px;
   }
+  /* details across the top; below them the level-ups on the left and the inventory on the right (45%) */
   .editor-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 45%;
+    grid-template-areas: "info info" "levels inv";
+    align-items: start;
+    gap: 0 10px;
+  }
+  .editor-card > .editor-info {
+    grid-area: info;
+  }
+  .editor-card > .editor-levelups {
+    grid-area: levels;
+    min-width: 0;
+    padding-top: 4px;
+    border-top: 1.5px solid var(--paper-edge);
+  }
+  /* the level-ups take the inventory's height (contain: size keeps the long list from setting it); the lock dropdown
+     and the buttons stay put and only the list of levels scrolls */
+  .editor-card > .editor-levelups {
+    align-self: stretch;
+    contain: size;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+  }
+  .editor-card > .editor-levelups > .tab-panel {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* the half-width column is too narrow for the whole row: it wraps here */
+  .editor-card > .editor-levelups .levelups-bar .row {
+    flex-wrap: wrap;
   }
   .editor-info {
     flex: none;
     min-height: auto;
     overflow: visible;
   }
+  /* inner boxes hand the swipe on to the Brute tab once they reach their end, instead of trapping it;
+     the portrait SWF has nothing to tap, so a swipe that starts on it scrolls too */
+  .editor-card :is(.kit-scroll, .tab-panel) {
+    overscroll-behavior: auto;
+  }
+  .editor-card .editor-portrait {
+    pointer-events: none;
+  }
   .editor-inventory {
+    grid-area: inv;
     flex: none;
     contain: none;
-    height: 240px;
+    height: auto;
     border-left: 0;
-    padding: 10px 0 0;
+    padding: 4px 0 0;
     border-top: 1.5px solid var(--paper-edge);
     align-items: center;
   }
+  /* the whole width of its column, at the inventory's own proportions */
   .editor-inventory .inventory-swf {
-    width: 132px;
+    flex: none;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 330 / 600;
   }
 }
 
@@ -1421,25 +1637,32 @@ label.wide {
 .lab-levelups .levelups-bar :is(.lock-level, .hint) {
   font-size: var(--t-meta);
 }
-/* the three bulk buttons share one line, wrapping their own words rather than stacking */
-.lab-levelups .levelups-bar .row > .btn.small {
-  flex: 1 1 0;
-  min-width: 0;
-  white-space: normal;
-  line-height: 1.15;
-  padding: 3px 6px;
+/* one row: the lock dropdown, Avoid, then 0 / 1 / Random */
+.lab-levelups .levelups-bar .row {
+  flex-wrap: nowrap;
 }
-.lab-levelups .levelups-bar .row > .lock-level {
-  flex: 1 0 100%;
+.lab-levelups .levelups-bar .row > .btn.small {
+  flex: none;
+  min-width: 0;
+  padding: 3px 8px;
+}
+.lab-levelups .levelups-bar .lock-level {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.lab-levelups .levelups-bar .lock-level select {
+  width: 100%;
+  min-width: 0;
 }
 .editor-portrait {
   width: calc(96px * var(--portrait-scale, 1));
 }
 /* the portrait with its Flip / Mini toggles under it */
-/* the first row is always as tall as the large portrait, so View stays put when the fight sprite (shorter) shows */
+/* sized to whatever is shown: the tall portrait, or the shorter fight sprite with no empty space above it
+   (View no longer sits under it, so nothing needs the row to stay the portrait's height) */
 .editor-look {
   display: grid;
-  grid-template-rows: calc(96px * var(--portrait-scale, 1) * 175 / 90) auto;
+  grid-template-rows: auto;
   gap: 6px;
   justify-items: center;
   align-items: end;
@@ -1505,11 +1728,19 @@ label.wide {
   justify-content: space-between;
   gap: 8px;
 }
-/* miniview.swf is a 130x90 stage: wide enough for a punch, a whip or a long sword */
+/* miniview.swf is a 130x90 stage: wide enough for a punch, a whip or a long sword.
+   Fixed width: a % here resolves against a column sized by this box, which collapses it to 0. */
 .mini-portrait.editor-portrait {
-  width: calc(156px * var(--portrait-scale, 1));
-  height: auto;
-  aspect-ratio: 130 / 90;
+  /* crop the stage's empty sides: show the middle 90 of its 130 width (the brute stands centred) */
+  /* the shown 90 of 130 come out at the portrait's own 96px width */
+  --stage-w: calc(96px * 130 / 90 * var(--portrait-scale, 1));
+  width: calc(var(--stage-w) * 90 / 130);
+  height: calc(var(--stage-w) * 90 / 130);
+  overflow: hidden;
+}
+.mini-portrait.editor-portrait > .mini-portrait-swf {
+  width: var(--stage-w);
+  margin-left: calc(var(--stage-w) * -20 / 130);
 }
 .mini-portrait-swf {
   width: 100%;
@@ -1606,6 +1837,12 @@ label.wide {
 }
 .action-end {
   display: flex;
+  gap: 4px;
+}
+.action-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 4px;
 }
 .joined {
@@ -1792,6 +2029,65 @@ label.wide {
   font-weight: 800;
   font-size: var(--t-small);
   color: var(--ink-2);
+}
+/* one row per kind, its label in the kind's colour, a faint line between rows */
+.kit-scroll > div:not(:last-child) {
+  padding-bottom: 5px;
+  border-bottom: 1px dashed var(--paper-edge);
+}
+.kit-scroll > div[class*="kind-"] > dt {
+  color: color-mix(in srgb, var(--kind) 70%, black);
+}
+/* the level a bonus came at, as a small tag inside its chip */
+.chip-lv {
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--kind) 22%, var(--paper-hi));
+}
+/* the Lab editor's bonuses: a 163px box that scrolls by itself; each kind's label folds its row away */
+.editor-info .summary:has(.kit-fixed) {
+  flex: none;
+  margin-bottom: 0;
+}
+.kit-fixed {
+  height: 163px;
+  flex: none !important;
+  min-height: 0 !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+}
+/* room for the label, its arrow and its count */
+.editor-info .kit-fixed > div {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+.kit-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.kit-fold::before {
+  content: "\25BE";
+  font-size: 10px;
+}
+.kit-fold[aria-expanded="false"]::before {
+  content: "\25B8";
+}
+.kit-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--paper-lo);
+  font-size: 10px;
 }
 .kit dd {
   margin: 0;
@@ -2025,6 +2321,31 @@ button.chip {
   cursor: pointer;
   font-family: inherit;
   line-height: 1.4;
+}
+/* Find an ID: weapon, Immortality and super icons, half faded until picked */
+.find-icons {
+  gap: 4px;
+}
+.find-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--paper-lo);
+  cursor: pointer;
+  opacity: 0.5;
+}
+.find-icon[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--ink);
+  background: var(--gold-tint, var(--paper-hi));
+}
+.find-icon .reward-art {
+  width: 100%;
+  height: 100%;
 }
 .chip.toggle {
   opacity: 0.75;
@@ -2423,6 +2744,42 @@ button.chip {
 }
 
 /* ---------- bench ---------- */
+/* the phone Lab's first tab: the whole bench, open, filling the tab. The head, the sort dropdown and the import stay
+   put; only the list between them scrolls. */
+.col-teams > .bench-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+}
+.bench-inline.dialog-body {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bench-inline > * {
+  flex: none;
+}
+.bench-inline > .bench-list {
+  align-content: start;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bench-inline .bench-sort,
+.bench-inline .bench-head {
+  margin: 0;
+}
+.bench-inline .bench-sort select {
+  width: 100%;
+}
 .bench-open {
   width: 100%;
   justify-content: space-between;
@@ -2571,20 +2928,58 @@ button.chip {
   height: 14px;
 }
 .bench-import {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   margin-top: 8px;
   max-width: 520px;
 }
+/* label, box and button on one line; the error (if any) wraps under them */
+.bench-import > label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bench-import > label > .muted {
+  display: none;
+}
 .bench-import textarea {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   font-family: monospace;
+}
+.bench-import > .field-error {
+  flex-basis: 100%;
 }
 .avoid-pop {
   position: relative;
   display: inline-block;
 }
 /* placed from the button's bottom-right corner in BruteEditor (position: fixed, so no column clips it) */
+.avoid-backdrop {
+  display: none;
+}
+/* phones: the avoid list opens as a large modal (the !important beat the popover's inline placement) */
+@media (max-width: 699px) {
+  .avoid-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgb(18 12 8 / 0.72);
+  }
+  /* 565px tall (less on a shorter screen), 265px above centre but never past the top edge */
+  .avoid-popover.avoid-popover {
+    top: max(8px, calc((100dvh - 565px) / 2 - 265px)) !important;
+    left: 3vw !important;
+    width: 94vw !important;
+    height: min(565px, calc(100dvh - 16px));
+    max-height: min(565px, calc(100dvh - 16px)) !important;
+  }
+}
 .avoid-popover {
   position: fixed;
   z-index: 50;

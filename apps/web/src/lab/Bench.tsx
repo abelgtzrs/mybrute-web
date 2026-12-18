@@ -16,7 +16,7 @@ interface Props {
   onEdit: (item: SavedBrute) => void;
   editing: string | null;
   where: "account" | "browser";
-  /** saves brutes read from pasted codes to the bench */
+  /** saves brutes read from pasted JSON (or old codes) to the bench */
   onImport: (brutes: SpecBrute[]) => void;
   onNotify: (msg: string) => void;
 }
@@ -75,8 +75,10 @@ export function groupById(list: SavedBrute[]): SavedBrute[][] {
 /**
  * The bench itself: sort, edit, add to a team, export, delete, import. The desktop drawer passes onDone
  * (close the drawer after picking something, and show a Close button); the mobile Bench tab doesn't.
+ * `inline` (the phone Lab's first tab): no Bench page link, no "saved to" line and no "Sort by" text; the head, the
+ * sort dropdown and the import stay put while the list between them scrolls.
  */
-export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, where, onImport, onNotify, onDone }: Props & { onDone?: () => void }) {
+export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, where, onImport, onNotify, onDone, inline = false }: Props & { onDone?: () => void; inline?: boolean }) {
   const close = () => onDone?.();
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
@@ -89,7 +91,7 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
   };
   const copy = (text: string, what: string) =>
     navigator.clipboard.writeText(text).then(() => onNotify(`${what} copied.`), () => onNotify("Couldn't reach the clipboard."));
-  const copyCode = (b: SpecBrute) => copy(exportBrute(b), "Brute code");
+  const copyCode = (b: SpecBrute) => copy(exportBrute(b), "Brute JSON");
   const [sort, setSort] = useState<"date" | "level" | "id" | "name">("date");
   // brute ids whose other saves are shown
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
@@ -103,21 +105,21 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
     : sort === "level" ? b.brute.levelUps - a.brute.levelUps // highest first
     : sort === "id" ? a.brute.id - b.brute.id
     : a.brute.name.localeCompare(b.brute.name)));
-  const copyAll = () => copy(exportBrutes(groups.flat().map((s) => s.brute)), `${items.length} brute codes`);
+  const copyAll = () => copy(exportBrutes(groups.flat().map((s) => s.brute)), `${items.length} brutes as JSON`);
   return (
-    <section className="bench dialog-body">
+    <section className={"bench dialog-body" + (inline ? " bench-inline" : "")}>
       <div className="row bench-head">
         <h2 id="bench-title">Bench</h2>
-        <Link to="/lab/bench" className="btn small ghost" title="View, sort and file saves into collections">Bench page</Link>
+        {!inline && <Link to="/lab/bench" className="btn small ghost" title="View, sort and file saves into collections">Bench page</Link>}
         {items.length > 1 && (
-          <button type="button" className="btn small ghost" title="Copy every saved brute's code, one per line" onClick={copyAll}>Export all</button>
+          <button type="button" className="btn small ghost" title="Copy every saved brute as one JSON list" onClick={copyAll}>Export all</button>
         )}
         {onDone && <button type="button" className="btn small ghost" onClick={close}>Close</button>}
       </div>
-      <p className="hint">{where === "account" ? "Saved to your account." : "Saved in this browser. Sign in to keep Lab saves in your account."}</p>
+      {!inline && <p className="hint">{where === "account" ? "Saved to your account." : "Saved in this browser. Sign in to keep Lab saves in your account."}</p>}
       {items.length > 1 && (
-        <label className="row">
-          Sort by{" "}
+        <label className="row bench-sort">
+          <span className={inline ? "sr-only" : undefined}>Sort by</span>{" "}
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="date">Date added (newest)</option>
             <option value="level">Level (highest)</option>
@@ -150,7 +152,7 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
                     ) : ([0, 1] as const).map((t) => (
                       <button key={t} type="button" className={`btn small team-${t}`} aria-label={`Add ${s.label} to team ${t}`} onClick={() => { onUse(s.brute, t); close(); }}>+ Team {t}</button>
                     ))}
-                    <button type="button" className="btn small ghost" aria-label={`Copy code for ${s.label}`} onClick={() => copyCode(s.brute)}>Export</button>
+                    <button type="button" className="btn small ghost" aria-label={`Copy JSON for ${s.label}`} onClick={() => copyCode(s.brute)}>Export</button>
                     <button type="button" className="btn small ghost" aria-label={`Delete ${s.label}`} onClick={() => onDelete(s.key)}>Delete</button>
                     {i === 0 && group.length > 1 && (
                       <button type="button" className="btn small ghost bench-expand" aria-expanded={open} onClick={() => toggle(id)}>
@@ -166,8 +168,8 @@ export function BenchList({ items, takenIds, onUse, onDelete, onEdit, editing, w
       )}
       <div className="bench-import">
         <label>
-          Import brute codes <span className="muted">(one or many, one per line)</span>
-          <textarea rows={3} value={code} placeholder={"MYBRUTE1:...\nMYBRUTE1:..."} onChange={(e) => setCode(e.target.value)} />
+          Import brutes <span className="muted">(JSON: one brute or a list)</span>
+          <textarea rows={1} value={code} placeholder={'[{ "name": "Axe tank", "id": 12345, ... }]'} onChange={(e) => setCode(e.target.value)} />
         </label>
         <button type="button" className="btn small" disabled={!code.trim()} onClick={doImport}>Import to bench</button>
         {codeError && <p className="field-error" role="alert" style={{ whiteSpace: "pre-line" }}>{codeError}</p>}

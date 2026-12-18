@@ -5,8 +5,8 @@ import { Portrait } from "../swf/Portrait";
 import { useApi } from "../useApi";
 
 /**
- * A strip of the player's brutes on every Classic page: each portrait opens its cell and is marked "to do" or "done
- * for today". Drag a portrait (or focus it and press Alt + left/right arrow) to reorder; the order is saved.
+ * A strip of the player's brutes on every Classic page: each portrait opens its cell; the name under it is orange while
+ * the brute has something to do today and white once it's done. Drag a portrait (or focus it and press Alt + left/right arrow) to reorder; the order is saved.
  */
 export function BrutePicker() {
   const { pathname } = useLocation();
@@ -49,8 +49,7 @@ export function BrutePicker() {
               <Link id={`picker-${b.id}`} to={`/brutes/${b.id}`} onKeyDown={(e) => onKey(e, b.id, i)} draggable={false}
                 aria-label={`${b.name}, level ${b.level}, ${todo ? "something to do" : "done for today"}`}>
                 <span className="picker-face"><Portrait gfx={b.gfx} name={b.name} still /></span>
-                <span className="picker-name">{b.name}</span>
-                <span className={"picker-mark " + (todo ? "todo" : "done")}>{todo ? "To do" : "Done"}</span>
+                <span className={"picker-name " + (todo ? "todo" : "done")}>{b.name}</span>
               </Link>
             </li>
           );

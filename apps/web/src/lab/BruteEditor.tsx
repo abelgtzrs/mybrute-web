@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   bitsToB64,
   bitsToHex,
   destiny,
-  nearestIdWithStance,
   displayLevel,
   hexToChoices,
   isValidSeedId,
@@ -30,6 +29,7 @@ import { LookEditor } from "./LookEditor";
 import { CommitInput, parseIntStrict } from "../ui/CommitInput";
 import { useNames } from "../ui/language";
 import { exportBrute } from "./bruteCode";
+import { RewardArt } from "../ui/InventoryBoard";
 
 export const STANCES: [number | null, string][] = [
   [null, "Normal stance"],
@@ -64,6 +64,8 @@ interface Props {
   onClose?: () => void;
   saveTargets: [SaveTarget, string][];
   onSaveTo: (target: SaveTarget, b: SpecBrute) => void;
+  /** shown in the card beside the inventory (the phone Lab puts the level-ups there) */
+  beside?: ReactNode;
 }
 
 export function BruteEditor({
@@ -80,10 +82,10 @@ export function BruteEditor({
   onClose,
   saveTargets,
   onSaveTo,
+  beside,
 }: Props) {
   const [target, setTarget] = useState<SaveTarget>(saveTargets[0][0]);
   const [showLook, setShowLook] = useState(false);
-  const [stanceError, setStanceError] = useState("");
   const [copied, setCopied] = useState("");
   // how the editor shows the brute: facing left or right, as the full portrait (perso.swf) or the fight sprite (mini_perso.swf)
   const [view, setView] = useState(readView);
@@ -125,7 +127,6 @@ export function BruteEditor({
               ) : (
                 <Portrait gfx={brute.gfx} name={brute.name} flip={view.flip} lazy={false} className="editor-portrait" />
               )}
-              <ViewOptions view={view} onChange={changeView} />
             </div>
             <div className="editor-fields">
               <label className="name-field">
@@ -241,10 +242,13 @@ export function BruteEditor({
                       Save
                     </button>
                   </span>
+                  {/* View, Export JSON, Appearance: kept together on one line, so a wrap never splits them */}
+                  <span className="action-group">
+                  <ViewOptions view={view} onChange={changeView} />
                   <button
                     type="button"
                     className="btn small ghost"
-                    title="Copy this brute as a text code you can import on the Bench"
+                    title="Copy this brute as JSON you can import on the Bench"
                     onClick={() =>
                       navigator.clipboard.writeText(exportBrute(brute)).then(
                         () => setCopied("Copied"),
@@ -252,60 +256,28 @@ export function BruteEditor({
                       ).then(() => setTimeout(() => setCopied(""), 1500))
                     }
                   >
-                    {copied || "Export code"}
+                    {copied || "Export JSON"}
                   </button>
+                  <button
+                    type="button"
+                    className="btn small ghost"
+                    aria-haspopup="dialog"
+                    onClick={() => setShowLook(true)}
+                  >
+                    Appearance
+                  </button>
+                  </span>
                   <span className="sr-only" role="status">{copied}</span>
                 </span>
               </div>
-              <div className="editor-line extra-toggles">
-                <label
-                  className="stance-field"
-                  title="Rolled from the id (about 1 brute in 1000 has a special idle pose). Picking one moves the brute to the nearest id with it, which changes its stats and rewards."
-                >
-                  <span className="sr-only">Stance</span>
-                  <select
-                    value={stance ?? ""}
-                    onChange={(e) => {
-                      const want =
-                        e.target.value === "" ? null : Number(e.target.value);
-                      const id = nearestIdWithStance(brute.id, want, takenIds);
-                      if (id === null)
-                        setStanceError("No free id with that stance nearby.");
-                      else {
-                        setStanceError("");
-                        update({ id });
-                      }
-                    }}
-                  >
-                    {STANCES.map(([v, label]) => (
-                      <option key={label} value={v ?? ""}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="btn small ghost"
-                  aria-haspopup="dialog"
-                  onClick={() => setShowLook(true)}
-                >
-                  Appearance
-                </button>
-                <BitsTip brute={brute} update={update} />
-              </div>
-              {stanceError && (
-                <p className="field-error" role="alert">
-                  {stanceError}
-                </p>
-              )}
             </div>
           </div>
           {/* outside the toolbar row above, whose compact control styles would otherwise reach into the dialog */}
           <AppearanceDialog brute={brute} update={update} open={showLook} onClose={() => setShowLook(false)} />
-          {desc && <BruteSummary desc={desc} id={brute.id} />}
+          {desc && <BruteSummary desc={desc} id={brute.id} collapsible />}
         </div>
         <InventoryPanel brute={brute} settings={inventory} />
+        {beside}
       </section>
     </>
   );
@@ -362,42 +334,47 @@ function ViewOptions({ view, onChange }: { view: EditorView; onChange: (patch: P
           <label className="check">
             <input type="checkbox" checked={view.mini} onChange={(e) => onChange({ mini: e.target.checked })} /> Fight sprite (mini_perso)
           </label>
-          <label className={view.mini ? undefined : "muted"}>
-            Animation
-            <select value={view.anim} disabled={!view.mini} onChange={(e) => onChange({ anim: e.target.value })}>
-              {MINI_ANIMS.map(([k, label]) => (
-                <option key={k} value={k}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <div className={"view-play" + (view.mini ? "" : " muted")}>
-            <label className="check" title="Off: the animation stops on its last frame">
-              <input type="checkbox" checked={view.loop} disabled={!view.mini} onChange={(e) => onChange({ loop: e.target.checked })} /> Loop
-            </label>
-            <label>
-              Speed
-              <select value={view.speed} disabled={!view.mini} onChange={(e) => onChange({ speed: Number(e.target.value) })}>
-                {SPEEDS.map((s) => (
-                  <option key={s} value={s}>{s}×</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {/* what the sprite holds: drawn by mini_perso itself, as the fight client sets it (Fighter.setWeapon, initSkin) */}
-          <label className={view.mini ? undefined : "muted"}>
-            Weapon
-            <select value={view.weapon} disabled={!view.mini} onChange={(e) => onChange({ weapon: e.target.value })}>
-              {WEAPON_IDS.map((w) => (
-                <option key={w} value={w}>{name("Weapons", w)}</option>
-              ))}
-            </select>
-          </label>
-          <label className={"check" + (view.mini ? "" : " muted")}>
-            <input type="checkbox" checked={view.shield} disabled={!view.mini} onChange={(e) => onChange({ shield: e.target.checked })} /> Shield
-          </label>
-          <label className={"check" + (view.mini ? "" : " muted")} title="The red-to-blue shade the fight draws while Fierce Brute is active">
-            <input type="checkbox" checked={view.brute} disabled={!view.mini} onChange={(e) => onChange({ brute: e.target.checked })} /> Fierce brute
-          </label>
+          {/* only the fight sprite animates and holds gear; the portrait has none of these */}
+          {view.mini && (
+            <>
+              <label>
+                Animation
+                <select value={view.anim} onChange={(e) => onChange({ anim: e.target.value })}>
+                  {MINI_ANIMS.map(([k, label]) => (
+                    <option key={k} value={k}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="view-play">
+                <label className="check" title="Off: the animation stops on its last frame">
+                  <input type="checkbox" checked={view.loop} onChange={(e) => onChange({ loop: e.target.checked })} /> Loop
+                </label>
+                <label>
+                  Speed
+                  <select value={view.speed} onChange={(e) => onChange({ speed: Number(e.target.value) })}>
+                    {SPEEDS.map((s) => (
+                      <option key={s} value={s}>{s}×</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {/* what the sprite holds: drawn by mini_perso itself, as the fight client sets it (Fighter.setWeapon, initSkin) */}
+              <label>
+                Weapon
+                <select value={view.weapon} onChange={(e) => onChange({ weapon: e.target.value })}>
+                  {WEAPON_IDS.map((w) => (
+                    <option key={w} value={w}>{name("Weapons", w)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={view.shield} onChange={(e) => onChange({ shield: e.target.checked })} /> Shield
+              </label>
+              <label className="check" title="The red-to-blue shade the fight draws while Fierce Brute is active">
+                <input type="checkbox" checked={view.brute} onChange={(e) => onChange({ brute: e.target.checked })} /> Fierce brute
+              </label>
+            </>
+          )}
           <div className="view-size">
             <span>Size</span>
             <BruteSizeControl />
@@ -418,17 +395,21 @@ export function FindIdButton({
   onPick: (id: number) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { name } = useNames();
   const [start, setStart] = useState(String(brute.id));
   const [limit, setLimit] = useState("50000");
   const [stance, setStance] = useState("any");
   const [banned, setBanned] = useState<string[]>([]);
   const [results, setResults] = useState<number[]>([]);
   const [searched, setSearched] = useState(false);
+  // the weapon icons measure their artwork to fit it, which needs the dialog showing: they're drawn once it has opened
+  const [shown, setShown] = useState(false);
   const open = () => {
     setStart(String(brute.id));
     setResults([]);
     setSearched(false);
     setBanned([]);
+    setShown(true);
     dialog.current?.showModal();
   };
   const find = () => {
@@ -458,12 +439,19 @@ export function FindIdButton({
             <label>Stance<select value={stance} onChange={(e) => setStance(e.target.value)}><option value="any">Any stance</option><option value="">Normal stance</option><option value="0">Stance 0</option><option value="1">Stance 1</option></select></label>
           </div>
           <fieldset className="avoid-group">
-            <legend>Weapons / skills that must not be banned</legend>
-            <div className="row">
-              {BONUSES.filter((b) => b.kind === "Weapons" || b.kind === "Permanent").map((b) => {
+            <legend>Weapons, Immortality and supers that must not be banned</legend>
+            {/* icons: faded until picked */}
+            <div className="row find-icons">
+              {shown && BONUSES.filter((b) => b.kind === "Weapons" || b.kind === "Super" || (b.kind === "Permanent" && b.id === "IMMORTALITY")).map((b) => {
                 const key = bonusKey(b.kind, b.id);
                 const checked = banned.includes(key);
-                return <button key={key} type="button" className="chip toggle" aria-pressed={checked} onClick={() => setBanned((current) => checked ? current.filter((x) => x !== key) : [...current, key])}>{b.kind === "Permanent" ? "Skill" : "Weapon"}: {b.id}</button>;
+                const label = name(b.kind, b.id);
+                return (
+                  <button key={key} type="button" className="find-icon" aria-pressed={checked} aria-label={label} title={label}
+                    onClick={() => setBanned((current) => checked ? current.filter((x) => x !== key) : [...current, key])}>
+                    <RewardArt kind={b.kind} id={b.id} />
+                  </button>
+                );
               })}
             </div>
             <p className="hint">Selected items must be available for the candidate ID.</p>
@@ -479,7 +467,9 @@ export function FindIdButton({
   );
 }
 
-export function BruteSummary({ desc, id }: { desc: Description; id: number }) {
+/** Stats, then the bonuses the brute has, each with the level it came at. `collapsible` (the Lab editor): the bonuses
+ *  sit in a fixed-height box that scrolls, and each kind's label hides or shows its row; the Mobile Lab lays them out itself. */
+export function BruteSummary({ desc, id, collapsible = false }: { desc: Description; id: number; collapsible?: boolean }) {
   const { name } = useNames();
   const f = desc.fin;
   // the category names match the engine's bonus kinds, so chips and level-up options share colours
@@ -498,6 +488,58 @@ export function BruteSummary({ desc, id }: { desc: Description; id: number }) {
     if (o.t === "b" && !gotAt.has(bonusKey(o.kind, o.id)))
       gotAt.set(bonusKey(o.kind, o.id), i + 2);
   });
+  // kinds folded away in this editor (not saved)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const fold = (label: string) => setHidden((h) => { const n = new Set(h); if (!n.delete(label)) n.add(label); return n; });
+  const head = (label: string, n: number, title?: string) =>
+    collapsible ? (
+      <dt title={title}>
+        <button type="button" className="kit-fold" aria-expanded={!hidden.has(label)} onClick={() => fold(label)}>
+          {label} <span className="kit-count">{n}</span>
+        </button>
+      </dt>
+    ) : (
+      <dt title={title}>{label}</dt>
+    );
+  const list = (
+    <dl className={"kit kit-scroll" + (collapsible ? " kit-fixed" : "")} aria-label="Weapons, supers, pets, skills and talents">
+      {groups
+        .filter(([, , items]) => items.length)
+        .map(([label, kind, items]) => (
+          <div key={label} className={`kind-${kind}`}>
+            {head(label, items.length)}
+            {!hidden.has(label) && <dd>
+              {items.map((x) => (
+                <span
+                  key={x}
+                  className={`chip kind-${kind}`}
+                  title={`Obtained at level ${gotAt.get(bonusKey(kind, x)) ?? 1}`}
+                >
+                  {name(kind, x)}
+                  <span className="chip-lv">Lv {gotAt.get(bonusKey(kind, x)) ?? 1}</span>
+                </span>
+              ))}
+            </dd>}
+          </div>
+        ))}
+      {banned.length > 0 && (
+        <div>
+          {head("Banned", banned.length, "Ruled out by this brute's id: it will never be offered these")}
+          {!hidden.has("Banned") && <dd>
+            {banned.map((b) => (
+              <span
+                key={bonusKey(b.kind, b.id)}
+                className={`chip banned kind-${b.kind}`}
+                title="Never offered to this brute"
+              >
+                {name(b.kind, b.id)}
+              </span>
+            ))}
+          </dd>}
+        </div>
+      )}
+    </dl>
+  );
   return (
     <div className="summary">
       <dl className="stat-row">
@@ -518,47 +560,7 @@ export function BruteSummary({ desc, id }: { desc: Description; id: number }) {
           <dd>{f.speed}</dd>
         </div>
       </dl>
-      <dl
-        className="kit kit-scroll"
-        aria-label="Weapons, supers, pets, skills and talents"
-      >
-        {groups
-          .filter(([, , items]) => items.length)
-          .map(([label, kind, items]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>
-                {items.map((x) => (
-                  <span
-                    key={x}
-                    className={`chip kind-${kind}`}
-                    title={`Obtained at level ${gotAt.get(bonusKey(kind, x)) ?? 1}`}
-                  >
-                    {name(kind, x)}
-                  </span>
-                ))}
-              </dd>
-            </div>
-          ))}
-        {banned.length > 0 && (
-          <div>
-            <dt title="Ruled out by this brute's id: it will never be offered these">
-              Banned
-            </dt>
-            <dd>
-              {banned.map((b) => (
-                <span
-                  key={bonusKey(b.kind, b.id)}
-                  className={`chip banned kind-${b.kind}`}
-                  title="Never offered to this brute"
-                >
-                  {name(b.kind, b.id)}
-                </span>
-              ))}
-            </dd>
-          </div>
-        )}
-      </dl>
+      {list}
       {!desc.check && (
         <p className="warning" role="alert">
           The step-by-step replay and the original setLevels disagree for this
@@ -606,13 +608,15 @@ export function LevelUps({
         <>
           <div className="levelups-bar">
             <div className="row">
-              <label className="inline lock-level">
-                Lock up to
+              {/* the level dropdown, Avoid and the three bulk buttons share one row; "Lock level" is the unlocked choice */}
+              <label className="lock-level">
+                <span className="sr-only">Lock choices up to</span>
                 <select
                   value={lockLevel}
+                  title="The bulk buttons keep the choices up to this level"
                   onChange={(e) => setLockLevel(Number(e.target.value))}
                 >
-                  <option value={0}>Nothing</option>
+                  <option value={0}>Lock level</option>
                   {desc.levels.map((_, i) => (
                     <option key={i} value={i + 2}>
                       Level {i + 2}
@@ -630,30 +634,32 @@ export function LevelUps({
                 className="btn small ghost"
                 disabled={locked >= brute.levelUps}
                 onClick={() => setRest((n) => Array(n).fill(0))}
+                aria-label="All first options"
+                title="Pick the first option at every unlocked level"
               >
-                All first options
+                0
               </button>
               <button
                 type="button"
                 className="btn small ghost"
                 disabled={locked >= brute.levelUps}
                 onClick={() => setRest((n) => Array(n).fill(1))}
+                aria-label="All second options"
+                title="Pick the second option at every unlocked level"
               >
-                All second options
+                1
               </button>
               <button
                 type="button"
                 className="btn small ghost"
                 disabled={locked >= brute.levelUps}
                 onClick={() => setRest(randomChoices)}
+                aria-label="Random choices"
+                title="Pick at random at every unlocked level"
               >
-                Random choices
+                Random
               </button>
             </div>
-            <p className="hint">
-              Picking the second option also changes every later choice, exactly
-              as in the original game.
-            </p>
           </div>
           <div className="tab-panel">
             <ol className="levels">
@@ -908,6 +914,8 @@ export function AvoidRewards({
       >
         Avoid{avoid.length ? ` (${avoid.length})` : ""}
       </button>
+      {/* phones: a large modal over a dimmed page (see .avoid-backdrop); a tap on the dim closes it */}
+      {open && <div className="avoid-backdrop" aria-hidden="true" onClick={close} />}
       {open && (
     <section
       className="avoid avoid-popover"
@@ -1048,35 +1056,52 @@ function AppearanceDialog({
   );
 }
 
-/** The Bits button: hovering or focusing it shows the bits panel under it, and it stays while the pointer or focus is inside. */
-function BitsTip({ brute, update }: { brute: SpecBrute; update: (p: Partial<SpecBrute>) => void }) {
+/** The Bits button: a click opens the bits panel under it, with a button that copies the hex bits; a click outside,
+ *  a scroll or Esc closes it. */
+export function BitsTip({ brute, update }: { brute: SpecBrute; update: (p: Partial<SpecBrute>) => void }) {
   const wrap = useRef<HTMLSpanElement>(null);
   const id = useId();
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  // fixed, not absolute: the editor column scrolls and would clip it. No gap below the button, so moving onto the panel keeps it open
-  const show = () => {
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (!pos) return;
+    const outside = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) setPos(null); };
+    window.addEventListener("pointerdown", outside);
+    // fixed to the window (the Lab columns clip overflow), so a scroll elsewhere would leave it behind
+    window.addEventListener("scroll", outside, true);
+    return () => { window.removeEventListener("pointerdown", outside); window.removeEventListener("scroll", outside, true); };
+  }, [pos]);
+  const toggle = () => {
+    if (pos) return setPos(null);
     const r = wrap.current!.getBoundingClientRect();
-    setPos({ top: r.bottom, left: Math.max(8, Math.min(r.left, window.innerWidth - 440)) });
+    const width = Math.min(420, window.innerWidth - 16);
+    // the button sits at the right end of the level-ups title, so the panel hangs leftwards from its right edge
+    setPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8)) });
+    setCopied("");
   };
-  const hide = () => {
-    if (wrap.current && !wrap.current.matches(":hover, :focus-within")) setPos(null);
+  const hex = bitsToHex(brute.choices, brute.levelUps);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(hex);
+      setCopied("Copied");
+    } catch {
+      setCopied("Copy failed");
+    }
   };
   return (
-    <span
-      ref={wrap}
-      className="bits-pop"
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={show}
-      onBlur={() => setTimeout(hide)} // after focus has moved, so :focus-within is current
-      onKeyDown={(e) => e.key === "Escape" && setPos(null)}
-    >
-      <button type="button" className="btn small ghost" aria-expanded={!!pos} aria-controls={id}>
+    <span ref={wrap} className="bits-pop" onKeyDown={(e) => e.key === "Escape" && setPos(null)}>
+      <button type="button" className="btn small ghost" aria-expanded={!!pos} aria-controls={id} onClick={toggle}>
         Bits
       </button>
       {pos && (
         <div id={id} className="editor-extra bits-tip" style={pos}>
           <Bits brute={brute} update={update} />
+          <div className="row bits-copy">
+            <button type="button" className="btn small" disabled={!hex} onClick={copy}>
+              Copy bits
+            </button>
+            <span className="muted small" role="status">{copied}</span>
+          </div>
         </div>
       )}
     </span>

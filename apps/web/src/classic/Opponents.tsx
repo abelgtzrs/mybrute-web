@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { hexToChoices } from "@mybrute/engine";
 import { api, type Opponent } from "../api";
@@ -34,6 +34,54 @@ export function Stats({ attributes }: { attributes: Opponent["attributes"] }) {
   );
 }
 
+/**
+ * Lets a mouse drag a sideways-scrolling list the way a finger does (touch already scrolls natively).
+ * A press that moved more than a few pixels is a drag, so the click it ends in doesn't fight anyone.
+ */
+function useDragScroll<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let start: { x: number; left: number } | null = null;
+    let moved = false;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || e.button !== 0 || el.scrollWidth <= el.clientWidth) return;
+      start = { x: e.clientX, left: el.scrollLeft };
+      moved = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      if (!moved && Math.abs(dx) < 5) return;
+      if (!moved) { moved = true; el.classList.add("dragging"); }
+      el.scrollLeft = start.left - dx;
+    };
+    const up = () => {
+      if (!start) return;
+      start = null;
+      el.classList.remove("dragging");
+    };
+    // runs before the card's own handlers: swallow the click that ends a drag
+    const click = (e: MouseEvent) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } };
+    // pictures inside would otherwise start the browser's own image drag
+    const noImageDrag = (e: DragEvent) => e.preventDefault();
+    el.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    el.addEventListener("click", click, true);
+    el.addEventListener("dragstart", noImageDrag);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      el.removeEventListener("click", click, true);
+      el.removeEventListener("dragstart", noImageDrag);
+    };
+  }, []);
+  return ref;
+}
+
 export function OpponentsPage() {
   const { id = "" } = useParams();
   const nav = useNavigate();
@@ -51,6 +99,7 @@ export function OpponentsPage() {
   const [lastFightId, setLastFightId] = useState<string | null>(null);
   // phones show your brute as one line until it's opened, so the opponents come first
   const [expanded, setExpanded] = useState(false);
+  const dragRef = useDragScroll<HTMLUListElement>();
 
   const fight = async (o: Opponent) => {
     setBusy(o.offerId); setError(null);
@@ -104,7 +153,7 @@ export function OpponentsPage() {
           {b.pendingLevelUp ? <>Choose your level-up before fighting again. <Link to={`/brutes/${id}/level-up`}>Choose now</Link></> : "No fights left today. They come back at midnight, Bordeaux time."}
         </p>
       )}
-      <ul className="opponent-grid" aria-busy={list.loading}>
+      <ul className="opponent-grid" aria-busy={list.loading} ref={dragRef}>
         {list.data?.opponents.map((o) => (
           <li key={o.offerId} className="panel opponent">
             {/* left half: portrait + name + stats, then the kit, then Fight; right half: the inventory (inventory.swf). Both are still pictures: eight live players were too heavy */}
