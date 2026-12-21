@@ -1,12 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { hexToChoices } from "@mybrute/engine";
 import { api, type Opponent } from "../api";
 import { Portrait } from "../swf/Portrait";
-import { AdminBruteLabel, RankIcon } from "./Rank";
-import { KitList, XpBar } from "../ui/BruteKit";
+import { FightPips, XpBar } from "../ui/BruteKit";
 import { FightRow } from "./FightRow";
-import { InventoryControls, InventoryPanel, useInventorySettings } from "../ui/InventoryPanel";
+import { InventoryPanel, useInventorySettings } from "../ui/InventoryPanel";
 import { useApi } from "../useApi";
 
 // small line icons for the stat rows (24x24, drawn with the text colour)
@@ -21,22 +20,86 @@ const STATS: [keyof Opponent["attributes"], string, ReactNode][] = [
 ];
 
 const SKIP_KEY = "mybrute.skipFights";
+// what each slot holds; a real-player slot with nobody in range shows a random brute
+const CATEGORY: Record<Opponent["category"], string> = { real: "Real player", random: "Random", first_choice: "First choice", strong: "Strong", elite: "Elite" };
+
+/** The four attributes with their icons; the boss page uses it too. */
+export function Stats({ attributes }: { attributes: Opponent["attributes"] }) {
+  return (
+    <dl className="opponent-stats">
+      {STATS.map(([key, label, icon]) => (
+        <div key={key} title={label}><dt>{icon}<span className="stat-label">{label}</span></dt><dd>{attributes[key]}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Lets a mouse drag a sideways-scrolling list the way a finger does (touch already scrolls natively).
+ * A press that moved more than a few pixels is a drag, so the click it ends in doesn't fight anyone.
+ */
+function useDragScroll<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let start: { x: number; left: number } | null = null;
+    let moved = false;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || e.button !== 0 || el.scrollWidth <= el.clientWidth) return;
+      start = { x: e.clientX, left: el.scrollLeft };
+      moved = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      if (!moved && Math.abs(dx) < 5) return;
+      if (!moved) { moved = true; el.classList.add("dragging"); }
+      el.scrollLeft = start.left - dx;
+    };
+    const up = () => {
+      if (!start) return;
+      start = null;
+      el.classList.remove("dragging");
+    };
+    // runs before the card's own handlers: swallow the click that ends a drag
+    const click = (e: MouseEvent) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } };
+    // pictures inside would otherwise start the browser's own image drag
+    const noImageDrag = (e: DragEvent) => e.preventDefault();
+    el.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    el.addEventListener("click", click, true);
+    el.addEventListener("dragstart", noImageDrag);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      el.removeEventListener("click", click, true);
+      el.removeEventListener("dragstart", noImageDrag);
+    };
+  }, []);
+  return ref;
+}
 
 export function OpponentsPage() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const cell = useApi(() => api.cell(id), [id]);
-  // each visit (and each "Find new opponents") asks the server for a fresh list of eight
+  // the list is kept on the server; a fought slot is refilled the next time it's asked for
   const [round, setRound] = useState(0);
   const list = useApi(() => api.opponents(id), [id, round]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // one language / owned-only setting for all eight inventories, shown once in the header
+  // one language / owned-only setting for all nine inventories (the defaults: the pickers were taken off this page)
   const inventory = useInventorySettings();
   // skip: the fight is still run and logged on the server; the page just stays here instead of playing it
   const [skip, setSkip] = useState(() => localStorage.getItem(SKIP_KEY) === "1");
   const toggleSkip = (on: boolean) => { setSkip(on); localStorage.setItem(SKIP_KEY, on ? "1" : "0"); };
   const [lastFightId, setLastFightId] = useState<string | null>(null);
+  // phones show your brute as one line until it's opened, so the opponents come first
+  const [expanded, setExpanded] = useState(false);
+  const dragRef = useDragScroll<HTMLUListElement>();
 
   const fight = async (o: Opponent) => {
     setBusy(o.offerId); setError(null);
@@ -45,7 +108,7 @@ export function OpponentsPage() {
       if (!skip) return nav(`/fights/${r.fightId}`);
       setLastFightId(r.fightId);
       await cell.reload(); // new XP, fights left, streak and the fight at the top of the results
-      setRound((n) => n + 1); // the fought offer is used up: bring a fresh list, as a new visit would
+      setRound((n) => n + 1); // the fought slot is refilled
       setBusy(null);
     } catch (e) {
       setError((e as Error).message);
@@ -59,25 +122,27 @@ export function OpponentsPage() {
   return (
     <div className="page opponents">
       <header className="page-head">
-        <div>
-          <h1>Choose an opponent</h1>
-          {b && <span className="muted"><RankIcon rank={b.rank} /> {b.name}{b.adminBrute && <> <AdminBruteLabel /></>}, level {b.level}. {b.fightsLeft} of {b.dailyFights} fights left today.</span>}
-        </div>
-        <div className="row">
-          <label className="skip-toggle"><input type="checkbox" checked={skip} onChange={(e) => toggleSkip(e.target.checked)} /> Skip fights</label>
-          <InventoryControls {...inventory} />
-          <button type="button" className="btn ghost light" disabled={list.loading || !!busy} onClick={() => setRound((r) => r + 1)}>Find new opponents</button>
-          <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
-        </div>
+        <h1>Choose an opponent</h1>
+        <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
       </header>
       <div className="training">
       {/* left quarter: your brute (look, XP, results, inventory, streak); the rest: the eight opponents */}
       {b && cell.data && (
-        <aside className="panel training-brute" aria-label={b.name}>
+        <aside className={"panel training-brute" + (expanded ? "" : " collapsed")} aria-label={b.name}>
           <Portrait gfx={b.gfx} name={b.name} lazy={false} className="training-portrait" />
           <h2 className="training-name">{b.name}</h2>
+          <p className="training-summary">LV {b.level} · {b.fightsLeft}/{b.dailyFights} fights{skip ? " · skipping" : ""}</p>
+          <button type="button" className="btn ghost small training-toggle" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
+            {expanded ? "Less" : "More"}
+          </button>
           <p className="training-level">Level {b.level} · <strong>{cell.data.winStreak}</strong> win streak</p>
-          <XpBar xp={b.xp} required={b.xpRequired} banked={b.banked} />
+          <XpBar xp={b.xp} required={b.xpRequired} boost={b.boostUntilLevel !== null && b.level < b.boostUntilLevel} />
+          <Stats attributes={cell.data.attributes} />
+          <div className="training-fights">
+            <FightPips left={b.fightsLeft} total={b.dailyFights} />
+            <span className="muted small">{b.fightsLeft} of {b.dailyFights} fights left today</span>
+          </div>
+          <label className="skip-toggle"><input type="checkbox" checked={skip} onChange={(e) => toggleSkip(e.target.checked)} /> Skip fights</label>
           <InventoryPanel brute={{ id: b.seedId, levelUps: b.levelUps, choices: hexToChoices(cell.data.bits, b.levelUps), name: b.name }} settings={inventory} />
         </aside>
       )}
@@ -88,27 +153,21 @@ export function OpponentsPage() {
           {b.pendingLevelUp ? <>Choose your level-up before fighting again. <Link to={`/brutes/${id}/level-up`}>Choose now</Link></> : "No fights left today. They come back at midnight, Bordeaux time."}
         </p>
       )}
-      <ul className="opponent-grid" aria-busy={list.loading}>
+      <ul className="opponent-grid" aria-busy={list.loading} ref={dragRef}>
         {list.data?.opponents.map((o) => (
           <li key={o.offerId} className="panel opponent">
             {/* left half: portrait + name + stats, then the kit, then Fight; right half: the inventory (inventory.swf). Both are still pictures: eight live players were too heavy */}
             <div className="opponent-left">
+              <div className="opponent-title">
+                <h2 className="opponent-name" title={o.name}>{o.name}</h2>
+                <span className="opponent-level">Lv {o.level} · <span className={`opponent-category ${o.category}`}>{CATEGORY[o.category]}</span></span>
+              </div>
+              {/* condensed: the portrait with the four stats beside it; the kit is in the inventory on the right */}
               <div className="opponent-box opponent-head">
                 <div className="opponent-portrait-box">
                   <Portrait gfx={o.gfx} name={o.name} flip className="opponent-portrait" still />
                 </div>
-                <div className="opponent-id">
-                  <h2 className="opponent-name">{o.name}</h2>
-                  <span className="opponent-level">Level {o.level}</span>
-                </div>
-                <dl className="opponent-stats">
-                  {STATS.map(([key, label, icon]) => (
-                    <div key={key}><dt>{icon}{label}</dt><dd>{o.attributes[key]}</dd></div>
-                  ))}
-                </dl>
-              </div>
-              <div className="opponent-box opponent-kit">
-                {Object.values(o.kit).some((x) => x.length) ? <KitList kit={o.kit} hideEmpty /> : <p className="muted">No weapons or skills yet</p>}
+                <Stats attributes={o.attributes} />
               </div>
               <button type="button" className="btn play opponent-fight" disabled={!!busy || !!blocked} onClick={() => fight(o)}>
                 {busy === o.offerId ? "Fighting…" : `Fight ${o.name}`}

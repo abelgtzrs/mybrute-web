@@ -7,11 +7,11 @@ import { hashPassword, type Role, type SessionUser } from "./auth";
 import * as classic from "./classic";
 import { isUniqueViolation, withTx, type Db, type Tx } from "./db";
 import { badRequest, conflict, forbidden, notFound, unauthorized } from "./errors";
-import { bruteNameProblem, classicDay, DAILY_TIME_ZONE, capFor, fightsUsedToday, isWaiting, PASSWORD_RULES, requiredXp } from "./rules";
+import { bruteNameProblem, classicDay, DAILY_TIME_ZONE, fightsUsedToday, isWaiting, PASSWORD_RULES, requiredXp } from "./rules";
 
 const PAGE_SIZE = 25;
 const LOG_PAGE_SIZE = 50;
-export const LIMITS = { maxBrutes: 1000, dailyFights: 1000, importLevel: 500, xp: 1_000_000, reason: 200 } as const;
+export const LIMITS = { maxBrutes: 1000, dailyFights: 1000, xp: 1_000_000, reason: 200 } as const;
 
 export function requireAdmin(req: FastifyRequest): SessionUser {
   if (!req.user) throw unauthorized();
@@ -202,7 +202,7 @@ export function deleteUser(db: Db, admin: SessionUser, id: string) {
 interface BruteRow {
   id: string; owner_id: string; owner: string; name: string; seed_id: number; gfx: string; level_ups: number; bits: string;
   xp: number; pending_level_up: boolean; fights_day: string | null; fights_used: number; created_at: Date; fights: number; total?: number;
-  rank: number; rank_titles: number; admin_brute: boolean; rank_up_pending: boolean;
+  rank: number; rank_titles: number; admin_brute: boolean; rank_up_pending: boolean; capsule_hold_day: string | Date | null;
 }
 const BRUTE_SORTS: Record<string, string> = {
   new: "b.created_at desc, b.id desc",
@@ -262,7 +262,7 @@ export function setXp(db: Db, admin: SessionUser, id: string, b: unknown) {
   const xp = body(b).xp;
   if (!Number.isInteger(xp) || (xp as number) < 0 || (xp as number) > LIMITS.xp) throw badRequest(`XP is a whole number from 0 to ${LIMITS.xp.toLocaleString("en")}.`);
   return onBrute(db, id, async (tx, br) => {
-    const pending = isWaiting(xp as number, displayLevel(br.level_ups), capFor(br.rank, br.admin_brute));
+    const pending = isWaiting(xp as number, displayLevel(br.level_ups), classic.capsuleHeld(br));
     await tx.query("update brutes set xp = $2, pending_level_up = $3 where id = $1", [br.id, xp, pending]);
     await audit(tx, admin, "brute.set_xp", bruteTarget(br), { from: br.xp, to: xp, pendingLevelUp: pending });
     return { ok: true, pendingLevelUp: pending };
@@ -338,7 +338,7 @@ export function undoLevelUp(db: Db, admin: SessionUser, id: string) {
     const xp = br.xp + (last?.xp_spent ?? requiredXp(displayLevel(idx)));
     await tx.query("delete from level_ups where brute_id = $1 and idx = $2", [br.id, idx]);
     await tx.query("update brutes set level_ups = $2, bits = $3, xp = $4, pending_level_up = $5, gfx = $6 where id = $1",
-      [br.id, idx, bitsToHex(choices, idx), xp, isWaiting(xp, displayLevel(idx), capFor(br.rank, br.admin_brute)), withArmorGfx(br.gfx, br.seed_id, idx, choices)]);
+      [br.id, idx, bitsToHex(choices, idx), xp, isWaiting(xp, displayLevel(idx), classic.capsuleHeld(br)), withArmorGfx(br.gfx, br.seed_id, idx, choices)]);
     // opponents found at the old level no longer match
     await tx.query("delete from opponent_offers where brute_id = $1 and consumed_at is null", [br.id]);
     await audit(tx, admin, "brute.undo_level_up", bruteTarget(br), { level: idx + 2, undone: last?.options[last.choice]?.text ?? null });
@@ -400,7 +400,6 @@ export async function setSettings(db: Db, admin: SessionUser, b: unknown) {
   };
   check("maxBrutesDefault", "max_brutes_default", LIMITS.maxBrutes, "The brute limit");
   check("dailyFights", "daily_fights", LIMITS.dailyFights, "Daily fights");
-  check("maxImportLevel", "max_import_level", LIMITS.importLevel, "The import level");
   return withTx(db, async (tx) => {
     await tx.query("select 1 from settings for update");
     const before = await classic.getSettings(tx);
@@ -454,6 +453,7 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
   app.delete<P>("/api/admin/users/:id", async (req) => deleteUser(db, me(req), req.params.id));
 
   app.get<Q>("/api/admin/brutes", async (req) => listBrutes(db, req.query));
+  app.post("/api/admin/brutes", async (req, reply) => { reply.code(201); return classic.createAdminBrute(db, me(req).id, req.body); });
   app.get<P>("/api/admin/brutes/:id", async (req) => getBrute(db, req.params.id));
   app.post<P>("/api/admin/brutes/:id/xp", async (req) => setXp(db, me(req), req.params.id, req.body));
   app.post<P>("/api/admin/brutes/:id/reset-fights", async (req) => resetFights(db, me(req), req.params.id));

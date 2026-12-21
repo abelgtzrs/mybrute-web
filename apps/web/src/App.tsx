@@ -1,12 +1,8 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, hasSomethingToDo } from "./api";
 import { useApi } from "./useApi";
-import { AdminBrute, AdminBrutes } from "./admin/Brutes";
-import { AdminLayout, RequireAdmin } from "./admin/Layout";
-import { AdminOverview } from "./admin/Overview";
-import { AdminFights, AdminLog, AdminSettings } from "./admin/Pages";
-import { AdminPlayer, AdminPlayers } from "./admin/Players";
+import { RequireAdmin } from "./admin/Layout";
 import { RequireAuth, STATIC_SITE, useAuth } from "./auth";
 import { LoginPage, RegisterPage } from "./classic/AuthPages";
 import { CellPage } from "./classic/Cell";
@@ -17,12 +13,41 @@ import { TournamentPage, TournamentWatchRedirect } from "./classic/Tournament";
 import { LevelUpPage } from "./classic/LevelUp";
 import { MyBrutesPage } from "./classic/MyBrutes";
 import { OpponentsPage } from "./classic/Opponents";
-import { GuidePage } from "./guide/GuidePage";
-import { BenchPage } from "./lab/BenchPage";
-import { LabEntry, MobileLabPage } from "./lab/mobile/MobileLabPage";
-import { TournamentsPage } from "./tournaments/TournamentsPage";
+import { BossPage } from "./classic/Boss";
 import { LanguagePicker } from "./ui/language";
+import { RankingsPage } from "./classic/Rankings";
+import { ProfilePage } from "./classic/Profile";
+import { HallOfFamePage } from "./classic/HallOfFame";
+import { HomePage } from "./classic/Home";
+import { NewsPage } from "./classic/News";
+import { BrutePicker } from "./classic/BrutePicker";
+import { CapsulePage } from "./classic/Capsule";
+import { TowerClimbPage, TowerPage } from "./classic/Tower";
 import { Portrait } from "./swf/Portrait";
+
+// The Lab, Tournaments, Guide and admin pages load on first visit, so Classic players never download them.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const later = <M,>(load: () => Promise<M>, name: keyof M) => lazy(() => load().then((m) => ({ default: m[name] as ComponentType<any> })));
+const admin = () => import("./admin/Pages");
+const adminBrutes = () => import("./admin/Brutes");
+const adminPlayers = () => import("./admin/Players");
+const mobileLab = () => import("./lab/mobile/MobileLabPage");
+const AdminLayout = later(() => import("./admin/Layout"), "AdminLayout");
+const AdminOverview = later(() => import("./admin/Overview"), "AdminOverview");
+const AdminBrutes = later(adminBrutes, "AdminBrutes");
+const AdminBrute = later(adminBrutes, "AdminBrute");
+const AdminCreateBrute = later(() => import("./admin/CreateBrute"), "AdminCreateBrute");
+const AdminPlayers = later(adminPlayers, "AdminPlayers");
+const AdminPlayer = later(adminPlayers, "AdminPlayer");
+const AdminFights = later(admin, "AdminFights");
+const AdminLog = later(admin, "AdminLog");
+const AdminSettings = later(admin, "AdminSettings");
+const GuidePage = later(() => import("./guide/GuidePage"), "GuidePage");
+const BenchPage = later(() => import("./lab/BenchPage"), "BenchPage");
+const LabEntry = later(mobileLab, "LabEntry");
+const MobileLabPage = later(mobileLab, "MobileLabPage");
+const TournamentsPage = later(() => import("./tournaments/TournamentsPage"), "TournamentsPage");
+const loading = <p className="page-status">Loading…</p>;
 
 /** The "My brutes" link: a badge with the number of brutes with something left to do today, and on hover (or keyboard
  *  focus) a menu of every brute with the top half of its look. Refreshed on every page change. */
@@ -52,21 +77,46 @@ function MyBrutesNav() {
   );
 }
 
+/** The page links. On phones they fold behind a ☰ button and open as a list under the masthead; a link, a tap
+ *  outside or Escape closes it. */
+function MainNav({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="main-nav" ref={box}>
+      <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="main-nav" aria-label="Menu" onClick={() => setOpen(!open)}>
+        <span aria-hidden="true">☰</span>
+      </button>
+      <nav id="main-nav" aria-label="Main" className={open ? "open" : undefined}>{children}</nav>
+    </div>
+  );
+}
+
 /** The server-free build: the Lab, Tournaments and Guide, open to everyone, saving in the browser. */
 function StaticApp() {
   return (
     <div className="app">
       <header className="masthead">
         <Link to="/lab" className="wordmark">MyBrute<span>++</span></Link>
-        <nav aria-label="Main">
+        <MainNav>
           <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>
           <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>
           <NavLink to="/guide">Guide</NavLink>
-        </nav>
+        </MainNav>
         <div className="masthead-right"><LanguagePicker /></div>
       </header>
       <main>
-        <Routes>
+        <Suspense fallback={loading}><Routes>
           <Route path="/" element={<Navigate to="/lab" replace />} />
           <Route path="/lab" element={<LabEntry />} />
           <Route path="/lab/bench" element={<BenchPage />} />
@@ -75,7 +125,7 @@ function StaticApp() {
           <Route path="/guide" element={<GuidePage />} />
           <Route path="/guide/:page" element={<GuidePage />} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+        </Routes></Suspense>
       </main>
     </div>
   );
@@ -93,13 +143,16 @@ function ServerApp() {
     <div className="app">
       <header className="masthead">
         <Link to="/" className="wordmark">MyBrute<span>++</span></Link>
-        <nav aria-label="Main">
+        <MainNav>
           {user ? <MyBrutesNav /> : <NavLink to="/brutes"><span className="nav-long">My brutes</span><span className="nav-short">Brutes</span></NavLink>}
+          {user && <NavLink to="/rankings"><span className="nav-long">Rankings</span><span className="nav-short">Ranks</span></NavLink>}
+          {user && <NavLink to="/tower">Tower</NavLink>}
+          {user && <NavLink to="/hall-of-fame"><span className="nav-long">Hall of Fame</span><span className="nav-short">Fame</span></NavLink>}
           {user?.role === "admin" && <NavLink to="/lab"><span className="nav-long">Laboratory</span><span className="nav-short">Lab</span></NavLink>}
           {user?.role === "admin" && <NavLink to="/tournaments"><span className="nav-long">Tournaments</span><span className="nav-short">Tourneys</span></NavLink>}
           <NavLink to="/guide">Guide</NavLink>
           {user?.role === "admin" && <NavLink to="/admin">Admin</NavLink>}
-        </nav>
+        </MainNav>
         {/* language and account stay on the right; every page link sits on the left, after the wordmark */}
         <div className="masthead-right">
           <ServerClock />
@@ -115,8 +168,12 @@ function ServerApp() {
         </div>
       </header>
       <main>
-        <Routes>
-          <Route path="/" element={<Home />} />
+        {user && <ClassicOnly><BrutePicker /></ClassicOnly>}
+        <Suspense fallback={loading}><Routes>
+          <Route path="/" element={user ? <HomePage /> : <Home />} />
+          <Route path="/news" element={<RequireAuth><NewsPage /></RequireAuth>} />
+          <Route path="/tower" element={<RequireAuth><TowerPage /></RequireAuth>} />
+          <Route path="/tower/tries/:tryId" element={<RequireAuth><TowerClimbPage /></RequireAuth>} />
           <Route path="/lab" element={<RequireAdmin><LabEntry /></RequireAdmin>} />
           <Route path="/lab/bench" element={<RequireAdmin><BenchPage /></RequireAdmin>} />
           <Route path="/lab/mobile" element={<RequireAdmin><MobileLabPage /></RequireAdmin>} />
@@ -126,9 +183,14 @@ function ServerApp() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/brutes" element={<RequireAuth><MyBrutesPage /></RequireAuth>} />
+          <Route path="/rankings" element={<RequireAuth><RankingsPage /></RequireAuth>} />
+          <Route path="/hall-of-fame" element={<RequireAuth><HallOfFamePage /></RequireAuth>} />
+          <Route path="/profiles/:id" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           <Route path="/brutes/new" element={<RequireAuth><CreateBrutePage /></RequireAuth>} />
           <Route path="/brutes/:id" element={<RequireAuth><CellPage /></RequireAuth>} />
           <Route path="/brutes/:id/fight" element={<RequireAuth><OpponentsPage /></RequireAuth>} />
+          <Route path="/brutes/:id/capsule" element={<RequireAuth><CapsulePage /></RequireAuth>} />
+          <Route path="/brutes/:id/boss" element={<RequireAuth><BossPage /></RequireAuth>} />
           <Route path="/brutes/:id/level-up" element={<RequireAuth><LevelUpPage /></RequireAuth>} />
           <Route path="/brutes/:id/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />
           <Route path="/brutes/:id/tournaments/:tid" element={<RequireAuth><TournamentPage /></RequireAuth>} />
@@ -139,6 +201,7 @@ function ServerApp() {
             <Route path="players" element={<AdminPlayers />} />
             <Route path="players/:id" element={<AdminPlayer />} />
             <Route path="brutes" element={<AdminBrutes />} />
+            <Route path="brutes/new" element={<AdminCreateBrute />} />
             <Route path="brutes/:id" element={<AdminBrute />} />
             <Route path="fights" element={<AdminFights />} />
             <Route path="settings" element={<AdminSettings />} />
@@ -146,7 +209,7 @@ function ServerApp() {
           </Route>
           <Route path="/admin/fights/:fightId" element={<RequireAdmin><FightPage admin /></RequireAdmin>} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+        </Routes></Suspense>
       </main>
     </div>
   );
@@ -167,6 +230,13 @@ function Home() {
       </div>
     </section>
   );
+}
+
+/** Shows its children on Classic pages only (not the Lab, the Guide or the admin panel). */
+function ClassicOnly({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const classic = pathname === "/" || ["/brutes", "/fights", "/rankings", "/hall-of-fame", "/profiles", "/news", "/tower"].some((p) => pathname.startsWith(p));
+  return classic ? <>{children}</> : null;
 }
 
 function NotFound() {

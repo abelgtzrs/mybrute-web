@@ -53,7 +53,7 @@ export function HistoryPage() {
       <header className="page-head">
         <div>
           <h1>Fight history</h1>
-          {cell.data && <span className="muted">{cell.data.brute.name}, {cell.data.brute.record.fights} fights</span>}
+          {cell.data && <span className="muted">{cell.data.brute.name}, {cell.data.brute.record.fights} training fights</span>}
         </div>
         <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
       </header>

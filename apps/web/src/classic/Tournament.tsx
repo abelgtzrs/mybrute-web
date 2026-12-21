@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { tournoiParams, tournoiSize } from "@mybrute/engine";
 import { api, type TournamentView } from "../api";
@@ -20,10 +20,21 @@ function BracketSwf({ t, bracket, brutePath }: { t: TournamentView; bracket: Non
     [bracket, brutePath, t.id, t.rank, user?.username],
   );
   const { width, height } = tournoiSize(t.size);
-  // The SWF has a fixed pixel size (noScale), so a narrow screen scrolls this box, not the page
+  // The SWF is drawn at its own pixel size (noScale); a narrower screen shrinks the whole player to its width.
+  // A CSS transform keeps clicks right: Ruffle reads pointer positions in the player's own, unscaled coordinates.
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(Math.min(1, el.clientWidth / width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width]);
   return (
-    <div className="tournoi-box">
-      <SwfPlayer swf="tournoi.swf" params={params} label="Tournament bracket" allowScript className="tournoi" style={{ width, height }} />
+    <div ref={box} className="tournoi-box" style={{ maxWidth: width, height: height * scale }}>
+      <SwfPlayer swf="tournoi.swf" params={params} label="Tournament bracket" allowScript className="tournoi"
+        style={{ width, height, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: "0 0" }} />
     </div>
   );
 }
@@ -46,7 +57,7 @@ export function TournamentPage() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   // set while the new-rank animation plays; its end opens the cell
-  const [animation, setAnimation] = useState<{ gfx: string; fromRank: number; label: string } | null>(null);
+  const [animation, setAnimation] = useState<{ gfx: string; fromArena: number; toArena: number; label: string } | null>(null);
   const { data, error, setData } = useApi(() => api.bruteTournament(id, tid), [id, tid]);
   const cell = useApi(() => api.cell(id), [id]);
 
@@ -61,9 +72,9 @@ export function TournamentPage() {
       const before = cell.data?.brute;
       const r = await api.acceptRankUp(id);
       const label = rankLabel(r.rank);
-      // division 0 after a rank up means a new rank (a division up never lands on 0); only that animates for now
-      if (before && r.rank.division === 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setAnimation({ gfx: before.gfx, fromRank: before.rank.rank, label });
+      // only a new rank animates (not a division, nor a legend tier)
+      if (before && r.rank.rank !== before.rank.rank && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setAnimation({ gfx: before.gfx, fromArena: before.rank.arena, toArena: r.rank.arena, label });
       } else {
         navigate(`/brutes/${id}`, { state: { rankedUp: label } });
       }
@@ -90,11 +101,11 @@ export function TournamentPage() {
 
   return (
     <div className="page history tournament">
-      {animation && <RankUpAnimation gfx={animation.gfx} fromRank={animation.fromRank} onDone={() => navigate(`/brutes/${id}`, { state: { rankedUp: animation.label } })} />}
+      {animation && <RankUpAnimation gfx={animation.gfx} fromArena={animation.fromArena} toArena={animation.toArena} onDone={() => navigate(`/brutes/${id}`, { state: { rankedUp: animation.label } })} />}
       <header className="page-head">
         <div>
           <h1>Tournament, {t.day}</h1>
-          <span className="muted"><RankIcon rank={{ rank: t.rank, name: t.rankName }} /> {t.rankName}, {t.size}-brute bracket{cell.data?.brute.adminBrute && <> <AdminBruteLabel /></>}</span>
+          <span className="muted"><RankIcon rank={{ icon: t.rankIcon, name: t.rankName }} /> {t.rankName}, {t.size}-brute bracket{cell.data?.brute.adminBrute && <> <AdminBruteLabel /></>}</span>
         </div>
         <Link to={`/brutes/${id}`} className="btn ghost light">Back to the cell</Link>
       </header>

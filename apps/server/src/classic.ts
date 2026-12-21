@@ -5,44 +5,73 @@
 import { randomInt } from "node:crypto";
 import {
   bitsToHex, describe, displayLevel, extractStats, hexToChoices, isValidGfx, isValidSeedId, pendingOptions,
-  randomGfx, rankArena, runFight, withArmorGfx, type Choice, type Description, type FighterStats, type FightSpec,
+  randomGfx, randomLabId, rankArena, runFight, withArmorGfx, type Choice, type Description, type FighterStats, type FightSpec,
 } from "@mybrute/engine";
 import { isUniqueViolation, withTx, type Db, type Tx } from "./db";
 import { badRequest, conflict, notFound } from "./errors";
-import { bruteNameProblem, capsuleMaxTarget, classicDay, capFor, fightsUsedToday, isWaiting, rankInfo, requiredXp, xpFor, type FightResult } from "./rules";
+import {
+  boosted, bruteNameProblem, CAPSULE, capsuleMaxLevels, classicDay, DAILY_TIME_ZONE, fightsUsedToday, gateLevel, isWaiting, rankInfo, RANKS,
+  requiredXp, xpFor, type FightResult,
+} from "./rules";
+import { CLASSIC, type OfferCategory } from "./classic-config";
+import { npcChoices } from "./npcs";
+import { bruteLimit } from "./feed";
 
-const OPPONENTS_PER_VISIT = 8;
+const TRAINING = CLASSIC.training;
+/** The list's slots, in order: each slot's usual category (real players, first choice, strong, elite). */
+const SLOTS = (["real", "first_choice", "strong", "elite"] as const).flatMap((c) => Array<OfferCategory>(TRAINING.listShown[c]).fill(c));
 const HISTORY_PAGE = 20;
 
 export interface BruteRow {
   id: string; owner_id: string; name: string; seed_id: number; gfx: string; level_ups: number; bits: string;
   xp: number; pending_level_up: boolean; fights_day: string | null; fights_used: number; created_at: Date; appearance_changes: number; renames: number;
   rank: number; rank_titles: number; admin_brute: boolean; rank_up_pending: boolean;
+  gate_open: boolean; capsule_charges: number; boost_until_level: number | null; capsule_hold_day: string | Date | null; capsule_clock_at: Date;
+  boss_streak: number; boss_day: string | Date | null; boss_attempts: number;
 }
 
-export interface Settings { maxBrutesDefault: number; dailyFights: number; maxImportLevel: number }
+export interface Settings { maxBrutesDefault: number; dailyFights: number }
 export async function getSettings(db: Db | Tx): Promise<Settings> {
   const rows = (await db.query<{ key: string; value: number }>("select key, value from settings")).rows;
   const get = (k: string, d: number) => Number(rows.find((r) => r.key === k)?.value ?? d);
-  return { maxBrutesDefault: get("max_brutes_default", 5), dailyFights: get("daily_fights", 10), maxImportLevel: get("max_import_level", 1) };
+  return { maxBrutesDefault: get("max_brutes_default", 5), dailyFights: get("daily_fights", 10) };
 }
 
-const kit = (d: Description) => ({ weapons: d.fin.weapons, supers: d.fin.supers, followers: d.fin.followers, perms: d.fin.perms, talents: d.fin.talents });
-const attributes = (d: Description) => ({ strength: d.fin.force, agility: d.fin.agility, speed: d.fin.speed, life: d.fin.life });
+export const kit = (d: Description) => ({ weapons: d.fin.weapons, supers: d.fin.supers, followers: d.fin.followers, perms: d.fin.perms, talents: d.fin.talents });
+export const attributes = (d: Description) => ({ strength: d.fin.force, agility: d.fin.agility, speed: d.fin.speed, life: d.fin.life });
 const choicesOf = (b: Pick<BruteRow, "bits" | "level_ups">) => hexToChoices(b.bits, b.level_ups);
 // pg returns DATE columns as local-midnight Date objects; compare by calendar day string
-const dayString = (d: string | Date | null) => (d == null ? null : typeof d === "string" ? d.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+export const dayString = (d: string | Date | null) => (d == null ? null : typeof d === "string" ? d.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+
+/** True while today's rewind can still be undone: level-ups wait until the daily reset or a tournament entry. */
+export const capsuleHeld = (b: Pick<BruteRow, "capsule_hold_day">) => dayString(b.capsule_hold_day) === classicDay();
+
+/**
+ * Brings the time capsule up to date when a brute is loaded: a past day's undo window closes (its waiting level-up
+ * is released), and a brute with no charge whose clock is 14 days old gets one. Changes are saved and applied to b.
+ */
+async function settleCapsule(db: Db | Tx, b: BruteRow) {
+  const closeHold = b.capsule_hold_day !== null && !capsuleHeld(b);
+  const gift = b.capsule_charges === 0 && Date.now() - new Date(b.capsule_clock_at).getTime() >= CAPSULE.safetyNetDays * 86_400_000;
+  if (!closeHold && !gift) return;
+  if (closeHold) { b.capsule_hold_day = null; b.pending_level_up = isWaiting(b.xp, displayLevel(b.level_ups)); }
+  if (gift) { b.capsule_charges = 1; b.capsule_clock_at = new Date(); }
+  await db.query("update brutes set capsule_hold_day = $2, pending_level_up = $3, capsule_charges = $4, capsule_clock_at = $5 where id = $1",
+    [b.id, b.capsule_hold_day, b.pending_level_up, b.capsule_charges, b.capsule_clock_at]);
+}
 
 function summary(b: BruteRow, s: Settings, record: { fights: number; wins: number; losses: number; draws: number }) {
   const level = displayLevel(b.level_ups);
   const used = fightsUsedToday(dayString(b.fights_day), b.fights_used);
-  // at or above the cap, new XP is only banked until a rank-up lifts the cap
-  const banked = level >= capFor(b.rank, b.admin_brute);
   return {
     id: b.id, name: b.name, seedId: b.seed_id, gfx: b.gfx, level, levelUps: b.level_ups,
     xp: b.xp, xpRequired: requiredXp(level), pendingLevelUp: b.pending_level_up,
-    adminBrute: b.admin_brute, rank: rankInfo(b.rank, b.rank_titles, b.admin_brute), banked, rankUpPending: b.rank_up_pending,
+    adminBrute: b.admin_brute, rank: rankInfo(b.rank, b.rank_titles), rankUpPending: b.rank_up_pending,
+    capsuleCharges: b.capsule_charges, boostUntilLevel: b.boost_until_level,
     fightsLeft: Math.max(0, s.dailyFights - used), dailyFights: s.dailyFights, record, createdAt: b.created_at,
+    // boss: null below its unlock level, else whether today's attempt is still there
+    bossAttemptLeft: level < CLASSIC.boss.unlockLevel ? null
+      : (dayString(b.boss_day) === classicDay() ? b.boss_attempts : 0) < CLASSIC.boss.attemptsPerDay,
   };
 }
 
@@ -64,19 +93,22 @@ export async function ownedBrute(db: Db | Tx, userId: string, bruteId: string, l
   if (!/^\d{1,18}$/.test(bruteId)) throw notFound("That brute doesn't exist.");
   const r = await db.query<BruteRow>(`select * from brutes where id = $1 and owner_id = $2${lock ? " for update" : ""}`, [bruteId, userId]);
   if (!r.rows[0]) throw notFound("That brute doesn't exist.");
+  await settleCapsule(db, r.rows[0]);
   return r.rows[0];
 }
 
 // ---------------------------------------------------------------- brutes
 
-// admins may start a brute at any level (the game's maximum is 500); everyone else is capped by the import setting
+// admin brutes may start at any level up to the game's maximum
 export const ADMIN_MAX_LEVEL = 500;
 
-export async function listBrutes(db: Db, userId: string, role: string = "player") {
+export async function listBrutes(db: Db, userId: string) {
   const s = await getSettings(db);
-  const rows = (await db.query<BruteRow>("select * from brutes where owner_id = $1 order by created_at, id", [userId])).rows;
+  // the picker's order: dragged brutes first in their order, then the rest in creation order
+  const rows = (await db.query<BruteRow>("select * from brutes where owner_id = $1 order by sort_order nulls last, created_at, id", [userId])).rows;
+  for (const b of rows) await settleCapsule(db, b);
   const rec = await records(db, rows.map((r) => r.id));
-  const limit = (await db.query<{ max_brutes: number | null }>("select max_brutes from users where id = $1", [userId])).rows[0]?.max_brutes ?? s.maxBrutesDefault;
+  const limit = await bruteLimit(db, userId);
   // tournament to-do per brute, for the "something to do" indicators: entered today? rounds still unopened (any day)?
   // Only counts leave the server, never results.
   const todoRows = (await db.query<{ brute_id: string; entered: boolean; unopened: number }>(
@@ -87,38 +119,61 @@ export async function listBrutes(db: Db, userId: string, role: string = "player"
     brutes: rows.map((b) => ({
       ...summary(b, s, rec.get(b.id) ?? emptyRecord),
       attributes: attributes(describe(b.seed_id, b.level_ups, choicesOf(b))),
+      bits: b.bits, // the roster draws each brute's inventory from its level-up picks
       enteredToday: todo.get(b.id)?.entered ?? false,
       roundsToOpen: todo.get(b.id)?.unopened ?? 0,
+      tournamentUnlockLevel: CLASSIC.tournament.unlockLevel,
     })),
-    maxBrutes: limit, maxImportLevel: role === "admin" ? ADMIN_MAX_LEVEL : Math.max(1, s.maxImportLevel),
+    maxBrutes: limit,
   };
 }
 
-export async function createBrute(db: Db, userId: string, body: unknown, role: string = "player") {
+/** Saves the picker's order: the player's brute ids, in the order they dragged them. */
+export async function reorderBrutes(db: Db, userId: string, body: unknown) {
+  const ids = (body as Record<string, unknown> | null)?.ids;
+  if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string" && /^\d{1,18}$/.test(x))) throw badRequest("ids lists your brutes in order.");
+  return withTx(db, async (tx) => {
+    const mine = (await tx.query<{ id: string }>("select id from brutes where owner_id = $1 for update", [userId])).rows.map((r) => r.id);
+    if (ids.length !== mine.length || !mine.every((id) => ids.includes(id))) throw badRequest("ids must list each of your brutes once.");
+    await tx.query("update brutes b set sort_order = x.i from unnest($1::bigint[]) with ordinality x(id, i) where b.id = x.id", [ids]);
+    return { ok: true };
+  });
+}
+
+/** A regular brute, for anyone: a name and a look with no -1 colours. The server picks its id; it starts at level 1. */
+export async function createBrute(db: Db, userId: string, body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>;
-  const nameProblem = bruteNameProblem(b.name);
-  if (nameProblem) throw badRequest(nameProblem);
+  if (!isValidGfx(b.gfx) || b.gfx.split(";").includes("-1")) throw badRequest("The appearance needs 16 numbers from 0 up, separated by semicolons.");
+  return insertBrute(db, userId, { name: b.name, seedId: randomLabId(), gfx: b.gfx, levelUps: 0, choices: [], admin: false });
+}
+
+/** An admin brute (admin pages only): any id, look, level and level-up choices, flagged so it stays out of rankings and matchmaking. */
+export async function createAdminBrute(db: Db, userId: string, body: unknown) {
+  const b = (body ?? {}) as Record<string, unknown>;
   if (!isValidSeedId(b.seedId)) throw badRequest("The id is a whole number from 1 to 2147483647.");
   if (!isValidGfx(b.gfx)) throw badRequest("The appearance needs 16 numbers separated by semicolons.");
-  // a Lab import may start above level 1, up to the admin's cap; choices are its level-up picks (0/1)
   const levelUps = b.levelUps ?? 0;
-  if (!Number.isInteger(levelUps) || (levelUps as number) < 0 || (levelUps as number) > 499) throw badRequest("The level is a whole number from 1 to 500.");
+  if (!Number.isInteger(levelUps) || (levelUps as number) < 0 || (levelUps as number) >= ADMIN_MAX_LEVEL) throw badRequest(`The level is a whole number from 1 to ${ADMIN_MAX_LEVEL}.`);
   const choices = b.choices ?? [];
   if (!Array.isArray(choices) || choices.length < (levelUps as number) || !choices.every((c) => c === 0 || c === 1)) throw badRequest("Send one level-up choice (0 or 1) per level.");
+  return insertBrute(db, userId, { name: b.name, seedId: b.seedId, gfx: b.gfx, levelUps: levelUps as number, choices: choices as Choice[], admin: true });
+}
+
+async function insertBrute(db: Db, userId: string, b: { name: unknown; seedId: number; gfx: string; levelUps: number; choices: Choice[]; admin: boolean }) {
+  const nameProblem = bruteNameProblem(b.name);
+  if (nameProblem) throw badRequest(nameProblem);
   const name = (b.name as string).trim();
   try {
     return await withTx(db, async (tx) => {
       // lock the account row so two creations at once can't both slip under the limit
-      const user = (await tx.query<{ max_brutes: number | null }>("select max_brutes from users where id = $1 for update", [userId])).rows[0];
+      await tx.query("select 1 from users where id = $1 for update", [userId]);
       const settings = await getSettings(tx);
-      const limit = user.max_brutes ?? settings.maxBrutesDefault;
+      const limit = await bruteLimit(tx, userId);
       const count = Number((await tx.query<{ c: string }>("select count(*) c from brutes where owner_id = $1", [userId])).rows[0].c);
       if (count >= limit) throw conflict(`You already have ${count} of ${limit} brutes. Delete one to make room.`, "brute_limit");
-      const cap = role === "admin" ? ADMIN_MAX_LEVEL : Math.max(1, settings.maxImportLevel);
-      if (displayLevel(levelUps as number) > cap) throw badRequest(`Brutes can be imported up to level ${cap}.`);
       const row = (await tx.query<BruteRow>(
         "insert into brutes (owner_id, name, seed_id, gfx, level_ups, bits, admin_brute) values ($1, $2, $3, $4, $5, $6, $7) returning *",
-        [userId, name, b.seedId, withArmorGfx(b.gfx as string, b.seedId as number, levelUps as number, choices as Choice[]), levelUps, bitsToHex(choices as Choice[], levelUps as number), role === "admin"])).rows[0];
+        [userId, name, b.seedId, withArmorGfx(b.gfx, b.seedId, b.levelUps, b.choices), b.levelUps, bitsToHex(b.choices, b.levelUps), b.admin])).rows[0];
       return { brute: summary(row, settings, emptyRecord) };
     });
   } catch (e) {
@@ -217,7 +272,9 @@ export async function getCell(db: Db, userId: string, bruteId: string, role: str
     const choice = choices[i];
     return { index: i, level: i + 2, choice, chosen: l.opts[choice], other: l.opts[1 - choice], at: dates.get(i) ?? null };
   });
-  const max = capsuleMaxTarget(displayLevel(b.level_ups), capFor(b.rank, b.admin_brute));
+  const level = displayLevel(b.level_ups);
+  const lastRewind = (await db.query<{ from_level_ups: number; to_level_ups: number; charges_spent: number }>(
+    "select from_level_ups, to_level_ups, charges_spent from capsule_rewinds where brute_id = $1 and undone_at is null order by id desc limit 1", [b.id])).rows[0];
   // today's tournament, so the cell can link to it after entering (a plain query: ranked.ts imports this file)
   const today = (await db.query<{ id: string }>(
     "select id from classic_tournaments where brute_id = $1 and day = $2", [b.id, classicDay()])).rows[0];
@@ -236,8 +293,14 @@ export async function getCell(db: Db, userId: string, bruteId: string, role: str
     recentFights: recent,
     winStreak: streak,
     levelUps,
-    // set only when the brute is exactly at its cap; the app offers the rewind then
-    capsule: max === null ? null : { maxTarget: max },
+    capsule: {
+      charges: b.capsule_charges, maxCharges: CAPSULE.maxCharges, levelsPerCharge: CAPSULE.levelsPerCharge,
+      maxLevels: capsuleMaxLevels(level, b.capsule_charges), boostUntilLevel: b.boost_until_level,
+      // today's rewind, while it can still be undone
+      undo: capsuleHeld(b) && lastRewind
+        ? { fromLevel: displayLevel(lastRewind.from_level_ups), toLevel: displayLevel(lastRewind.to_level_ups), charges: lastRewind.charges_spent }
+        : null,
+    },
     todayTournamentId: today?.id ?? null,
     rankUpTournamentId: rankUpFrom?.id ?? null,
   };
@@ -247,38 +310,84 @@ export async function getCell(db: Db, userId: string, bruteId: string, role: str
 
 const rand = (n: number) => randomInt(n);
 
-/** Eight fresh same-level opponents built by the original progression from random ids and random choices. */
+interface ListRow { id: string; slot: number; category: OfferCategory; seed_id: number; name: string; gfx: string; level_ups: number; bits: string }
+
+/** Elite training fights this brute had today (Paris day), for the elite cap. */
+async function eliteFightsToday(tx: Tx, bruteId: string): Promise<number> {
+  return (await tx.query<{ n: number }>(
+    `select count(*)::int n from fights f join opponent_offers o on o.id = f.offer_id
+      where f.brute_id = $1 and o.category = 'elite' and (f.created_at at time zone '${DAILY_TIME_ZONE}')::date = $2`,
+    [bruteId, classicDay()])).rows[0].n;
+}
+
+/** An NPC's level-ups: the brute's level, raised by the strong / elite bonus. */
+function npcLevelUps(category: OfferCategory, level: number): number {
+  const bonus = category === "strong" ? TRAINING.strongLevelBonus : category === "elite" ? TRAINING.eliteLevelBonus : 0;
+  return Math.round(level * (1 + bonus)) - 1;
+}
+
+/**
+ * The brute's training list: eight slots kept between visits. Empty slots (just fought, or the first visit) are
+ * filled with a new opponent of the slot's category; a level-up makes the whole list new. Real-player slots copy a
+ * random active player's brute in the level range (never the player's own, never admin brutes) as it is now; with
+ * none in range they get a random NPC. With the elite cap on and reached, elite slots get strong NPCs.
+ */
 export async function newOpponents(db: Db, userId: string, bruteId: string) {
   return withTx(db, async (tx) => {
     const b = await ownedBrute(tx, userId, bruteId, true);
-    // unchosen offers older than the latest list are dropped; chosen ones stay because fights reference them.
-    // The latest list stays valid: two requests close together (a double-loaded page, a second tab) would otherwise
-    // delete the list the page is showing. A list's offers share created_at, since now() is fixed per transaction.
+    const level = displayLevel(b.level_ups);
+    const capped = TRAINING.eliteCapEnabled && await eliteFightsToday(tx, b.id) >= TRAINING.eliteCap;
+    // stale: made before a level-up (or before the list existed), or elites once the cap is reached
     await tx.query(
       `delete from opponent_offers where brute_id = $1 and consumed_at is null
-         and created_at < (select max(created_at) from opponent_offers where brute_id = $1 and consumed_at is null)`, [b.id]);
-    const used = new Set([b.seed_id]);
-    const offers = [];
-    for (let i = 0; i < OPPONENTS_PER_VISIT; i++) {
-      let seedId: number;
-      do seedId = randomInt(1, 2147483648); while (used.has(seedId));
-      used.add(seedId);
-      const choices = Array.from({ length: b.level_ups }, () => rand(2) as Choice);
-      const bits = bitsToHex(choices, b.level_ups);
-      const gfx = withArmorGfx(randomGfx(rand), seedId, b.level_ups, choices);
-      const row = (await tx.query<{ id: string }>(
-        "insert into opponent_offers (brute_id, level_ups, seed_id, name, gfx, bits) values ($1, $2, $3, $4, $5, $6) returning id",
-        [b.id, b.level_ups, seedId, String(seedId), gfx, bits])).rows[0];
-      const d = describe(seedId, b.level_ups, choices);
-      offers.push({ offerId: row.id, name: String(seedId), seedId, level: displayLevel(b.level_ups), levelUps: b.level_ups, choices, gfx, attributes: attributes(d), kit: kit(d) });
+         and (slot is null or brute_level_ups <> $2 or ($3 and category = 'elite'))`, [b.id, b.level_ups, capped]);
+    const kept = (await tx.query<ListRow>(
+      "select * from opponent_offers where brute_id = $1 and consumed_at is null order by slot", [b.id])).rows;
+    const empty = SLOTS.map((c, slot) => ({ slot, category: c })).filter(({ slot }) => !kept.some((o) => o.slot === slot));
+
+    const realNeeded = empty.filter((e) => e.category === "real").length;
+    const [below, above] = TRAINING.realLevelRange;
+    const reals = realNeeded ? (await tx.query<{ id: string; name: string; seed_id: number; gfx: string; level_ups: number; bits: string }>(
+      `select b.id, b.name, b.seed_id, b.gfx, b.level_ups, b.bits from brutes b join users u on u.id = b.owner_id
+        where b.owner_id <> $1 and not b.admin_brute and u.last_active_at > now() - make_interval(days => $2)
+          and b.level_ups between $3 and $4 and b.seed_id <> all($5::int[])
+        order by random() limit $6`,
+      [userId, TRAINING.realInactiveDays, b.level_ups + below, b.level_ups + above, [b.seed_id, ...kept.map((o) => o.seed_id)], realNeeded])).rows : [];
+
+    const used = new Set([b.seed_id, ...kept.map((o) => o.seed_id), ...reals.map((r) => r.seed_id)]);
+    const made: ListRow[] = [];
+    for (const e of empty) {
+      const real = e.category === "real" ? reals.shift() : undefined;
+      let row: Omit<ListRow, "id"> & { source: string | null };
+      if (real) {
+        row = { slot: e.slot, category: "real", seed_id: real.seed_id, name: real.name, gfx: real.gfx, level_ups: real.level_ups, bits: real.bits, source: real.id };
+      } else {
+        const category: OfferCategory = e.category === "real" ? "random" : e.category === "elite" && capped ? "strong" : e.category;
+        let seedId: number;
+        do seedId = randomInt(1, 2147483648); while (used.has(seedId));
+        used.add(seedId);
+        const levelUps = npcLevelUps(category, level);
+        const choices = npcChoices(category, seedId, levelUps, rand);
+        row = { slot: e.slot, category, seed_id: seedId, name: String(seedId), gfx: withArmorGfx(randomGfx(rand), seedId, levelUps, choices), level_ups: levelUps, bits: bitsToHex(choices, levelUps), source: null };
+      }
+      const { id } = (await tx.query<{ id: string }>(
+        `insert into opponent_offers (brute_id, level_ups, seed_id, name, gfx, bits, category, slot, brute_level_ups, source_brute_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+        [b.id, row.level_ups, row.seed_id, row.name, row.gfx, row.bits, row.category, row.slot, b.level_ups, row.source])).rows[0];
+      made.push({ id, ...row });
     }
-    return { opponents: offers };
+    const opponents = [...kept, ...made].sort((x, y) => x.slot - y.slot).map((o) => {
+      const choices = hexToChoices(o.bits, o.level_ups);
+      const d = describe(o.seed_id, o.level_ups, choices);
+      return { offerId: o.id, category: o.category, name: o.name, seedId: o.seed_id, level: displayLevel(o.level_ups), levelUps: o.level_ups, choices, gfx: o.gfx, attributes: attributes(d), kit: kit(d) };
+    });
+    return { opponents, eliteCap: TRAINING.eliteCapEnabled ? TRAINING.eliteCap : null };
   });
 }
 
 // ---------------------------------------------------------------- fights
 
-interface OfferRow { id: string; brute_id: string; level_ups: number; seed_id: number; name: string; gfx: string; bits: string; consumed_at: Date | null }
+interface OfferRow { id: string; brute_id: string; level_ups: number; brute_level_ups: number; category: OfferCategory; source_brute_id: string | null; seed_id: number; name: string; gfx: string; bits: string; consumed_at: Date | null }
 
 /**
  * Runs and records a training fight against one of the brute's current offers. Idempotent per offer:
@@ -297,15 +406,18 @@ export async function startFight(db: Db, userId: string, bruteId: string, body: 
       throw conflict("That opponent is no longer available. Pick another.", "offer_used");
     }
     if (b.pending_level_up) throw conflict("Choose this brute's level-up before fighting again.", "level_up_pending");
-    if (offer.level_ups !== b.level_ups) throw conflict("Your brute has levelled up since these opponents were found. Pick from a new list.", "offer_stale");
+    if (offer.brute_level_ups !== b.level_ups) throw conflict("Your brute has levelled up since these opponents were found. Pick from a new list.", "offer_stale");
     const s = await getSettings(tx);
     const today = classicDay();
     const used = fightsUsedToday(dayString(b.fights_day), b.fights_used, today);
     if (used >= s.dailyFights) throw conflict("No fights left today for this brute. They come back at midnight (Bordeaux time).", "no_fights_left");
+    if (offer.category === "elite" && TRAINING.eliteCapEnabled && await eliteFightsToday(tx, b.id) >= TRAINING.eliteCap) {
+      throw conflict(`No elite fights left today (${TRAINING.eliteCap} a day). Pick another opponent.`, "elite_cap");
+    }
 
     const spec: FightSpec = {
       seed: randomInt(0, 2 ** 30), // chosen only now, after the opponent is picked, so outcomes can't be scouted
-      arena: rankArena(b.rank), lang: "en", p0: null, p1: null,
+      arena: rankArena(RANKS[b.rank].arena), lang: "en", p0: null, p1: null,
       brutes: [
         { name: b.name, id: b.seed_id, team: 0, levelUps: b.level_ups, gfx: b.gfx, choices: choicesOf(b) },
         { name: offer.name, id: offer.seed_id, team: 1, levelUps: offer.level_ups, gfx: offer.gfx, choices: hexToChoices(offer.bits, offer.level_ups) },
@@ -314,68 +426,102 @@ export async function startFight(db: Db, userId: string, bruteId: string, body: 
     const r = runFight(spec);
     const stats = extractStats(r);
     const result: FightResult = r.win === null ? "draw" : r.win === 0 ? "win" : "loss";
-    const award = xpFor(result);
+    const award = boosted(xpFor(result, offer.category), displayLevel(b.level_ups), b.boost_until_level);
     const xpAfter = b.xp + award;
-    const pendingAfter = isWaiting(xpAfter, displayLevel(b.level_ups), capFor(b.rank, b.admin_brute));
+    const pendingAfter = isWaiting(xpAfter, displayLevel(b.level_ups), capsuleHeld(b));
 
     const fight = (await tx.query<{ id: string }>(
-      `insert into fights (brute_id, offer_id, spec, result, events, xp_awarded, level_ups, xp_after, pending_after, player_stats, opponent_stats)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+      `insert into fights (brute_id, offer_id, spec, result, events, xp_awarded, level_ups, xp_after, pending_after, player_stats, opponent_stats, defender_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
       [b.id, offer.id, spec, result, r.history.length, award, b.level_ups, xpAfter, pendingAfter,
-        stats.get(b.seed_id), stats.get(offer.seed_id)])).rows[0];
+        stats.get(b.seed_id), stats.get(offer.seed_id), offer.source_brute_id])).rows[0];
     await tx.query("update brutes set xp = $2, pending_level_up = $3, fights_day = $4, fights_used = $5 where id = $1",
       [b.id, xpAfter, pendingAfter, today, used + 1]);
     await tx.query("update opponent_offers set consumed_at = now() where id = $1", [offer.id]);
+    await tx.query("update users set last_active_at = now() where id = $1", [b.owner_id]);
     return { fightId: fight.id, repeated: false };
   });
 }
 
 interface FightRow {
   id: string; brute_id: string; created_at: Date; spec: FightSpec; result: FightResult; events: number; xp_awarded: number;
-  tournament_id: string | null; tournament_round: number | null;
+  tournament_id: string | null; tournament_round: number | null; boss_id: string | null; challenge: boolean; defender_id: string | null;
   level_ups: number; xp_after: number; pending_after: boolean; player_stats: FighterStats; opponent_stats: FighterStats;
+}
+
+export type FightKind = "training" | "boss" | "challenge" | "tournament";
+const kindOf = (f: FightRow): FightKind => (f.tournament_id ? "tournament" : f.boss_id ? "boss" : f.challenge ? "challenge" : "training");
+const FLIP = { win: "loss", loss: "win", draw: "draw" } as const;
+
+/**
+ * A fight seen from one side. The attacker sees it as recorded; the defender (a player's brute picked as a training
+ * opponent, or challenged) sees the result turned around, its own stats first, and no XP.
+ */
+function sideOf(f: FightRow, defence: boolean) {
+  const [att, def] = f.spec.brutes;
+  return defence
+    ? { result: FLIP[f.result], xpAwarded: 0, me: def, them: att, myStats: f.opponent_stats, theirStats: f.player_stats }
+    : { result: f.result, xpAwarded: f.xp_awarded, me: att, them: def, myStats: f.player_stats, theirStats: f.opponent_stats };
 }
 
 export async function getFight(db: Db, userId: string, fightId: string) {
   if (!/^\d{1,18}$/.test(fightId)) throw notFound("That fight doesn't exist.");
-  const f = (await db.query<FightRow & { owner_id: string; tournament_size: number | null }>(
-    `select f.*, b.owner_id, t.size tournament_size from fights f join brutes b on b.id = f.brute_id
-       left join classic_tournaments t on t.id = f.tournament_id where f.id = $1 and b.owner_id = $2`, [fightId, userId])).rows[0];
+  const f = (await db.query<FightRow & { owner_id: string; defender_owner: string | null; tournament_size: number | null }>(
+    `select f.*, b.owner_id, d.owner_id defender_owner, t.size tournament_size from fights f join brutes b on b.id = f.brute_id
+       left join brutes d on d.id = f.defender_id left join classic_tournaments t on t.id = f.tournament_id
+      where f.id = $1 and (b.owner_id = $2 or d.owner_id = $2)`, [fightId, userId])).rows[0];
   if (!f) throw notFound("That fight doesn't exist.");
-  const b = await ownedBrute(db, userId, f.brute_id);
+  const defence = f.owner_id !== userId;
+  const b = await ownedBrute(db, userId, defence ? f.defender_id! : f.brute_id);
   const s = await getSettings(db);
-  const [player, opponent] = f.spec.brutes;
-  const level = displayLevel(f.level_ups);
+  const side = sideOf(f, defence);
+  const level = displayLevel(side.me.levelUps);
   return {
     fight: {
       // set for tournament fights so the page can label them, e.g. round 2 of 4
       tournament: f.tournament_id ? { id: f.tournament_id, round: f.tournament_round!, totalRounds: Math.log2(f.tournament_size!) } : null,
-      id: f.id, createdAt: f.created_at, result: f.result, events: f.events, xpAwarded: f.xp_awarded,
-      level, xpAfter: f.xp_after, xpRequired: requiredXp(level), pendingAfter: f.pending_after,
-      spec: f.spec, playerStats: f.player_stats, opponentStats: f.opponent_stats,
-      player: { name: player.name, seedId: player.id, gfx: player.gfx, level },
-      opponent: { name: opponent.name, seedId: opponent.id, gfx: opponent.gfx, level: displayLevel(opponent.levelUps) },
+      kind: kindOf(f), defence,
+      id: f.id, createdAt: f.created_at, result: side.result, events: f.events, xpAwarded: side.xpAwarded,
+      level, xpAfter: defence ? b.xp : f.xp_after, xpRequired: requiredXp(level), pendingAfter: !defence && f.pending_after,
+      spec: f.spec, playerStats: side.myStats, opponentStats: side.theirStats,
+      player: { name: side.me.name, seedId: side.me.id, gfx: side.me.gfx, level },
+      opponent: { name: side.them.name, seedId: side.them.id, gfx: side.them.gfx, level: displayLevel(side.them.levelUps) },
     },
     brute: summary(b, s, (await records(db, [b.id])).get(b.id) ?? emptyRecord),
   };
 }
 
-export async function listFights(db: Db, userId: string, bruteId: string, q: { page?: number; pageSize?: number; result?: string }) {
-  const b = await ownedBrute(db, userId, bruteId);
+/**
+ * A brute's fights, newest first: the training, boss and challenge fights it started, and its defences (fights where
+ * a player picked it), each from its own side. Tournament fights live on the tournament pages.
+ */
+export async function historyOf(db: Db | Tx, bruteId: string, q: { page?: number; pageSize?: number; result?: string }) {
   const pageSize = Math.min(50, Math.max(1, q.pageSize ?? HISTORY_PAGE));
   const page = Math.max(1, Math.floor(q.page ?? 1));
   const filter = q.result === "win" || q.result === "loss" || q.result === "draw" ? q.result : null;
   const r = await db.query<FightRow & { total: string }>(
-    `select *, count(*) over () total from fights where brute_id = $1 and offer_id is not null and ($2::text is null or result = $2)
-      order by created_at desc, id desc limit $3 offset $4`, [b.id, filter, pageSize, (page - 1) * pageSize]);
+    `select *, count(*) over () total from fights
+      where ((brute_id = $1 and tournament_id is null) or defender_id = $1)
+        and ($2::text is null or (case when defender_id = $1 then (case result when 'win' then 'loss' when 'loss' then 'win' else 'draw' end) else result end) = $2)
+      order by created_at desc, id desc limit $3 offset $4`, [bruteId, filter, pageSize, (page - 1) * pageSize]);
   return {
     total: Number(r.rows[0]?.total ?? 0), page, pageSize,
-    fights: r.rows.map((f) => ({
-      id: f.id, createdAt: f.created_at, result: f.result, xpAwarded: f.xp_awarded, level: displayLevel(f.level_ups),
-      opponent: { name: f.spec.brutes[1].name, level: displayLevel(f.spec.brutes[1].levelUps), gfx: f.spec.brutes[1].gfx },
-      damageDealt: f.player_stats.totalDamageDealt, damageReceived: f.player_stats.damageReceived,
-    })),
+    fights: r.rows.map((f) => {
+      const defence = f.defender_id === bruteId;
+      const side = sideOf(f, defence);
+      return {
+        id: f.id, createdAt: f.created_at, result: side.result, xpAwarded: side.xpAwarded, level: displayLevel(side.me.levelUps),
+        kind: kindOf(f), defence,
+        opponent: { name: side.them.name, level: displayLevel(side.them.levelUps), gfx: side.them.gfx },
+        damageDealt: side.myStats.totalDamageDealt, damageReceived: side.myStats.damageReceived,
+      };
+    }),
   };
+}
+
+export async function listFights(db: Db, userId: string, bruteId: string, q: { page?: number; pageSize?: number; result?: string }) {
+  const b = await ownedBrute(db, userId, bruteId);
+  return historyOf(db, b.id, q);
 }
 
 // ---------------------------------------------------------------- level-ups
@@ -396,8 +542,6 @@ export async function levelUp(db: Db, userId: string, bruteId: string, body: unk
       if (done && done.choice === choice) return { ok: true, repeated: true, level: displayLevel(b.level_ups) };
       throw conflict("That level-up was already decided.", "level_up_done");
     }
-    const cap = capFor(b.rank, b.admin_brute);
-    if (displayLevel(b.level_ups) >= cap) throw conflict("This brute has reached its rank's level cap. Win tournaments to raise it.", "level_cap");
     if (b.level_ups !== index || !b.pending_level_up) throw conflict("This brute has no level-up waiting.", "no_level_up");
 
     const choices = choicesOf(b);
@@ -408,11 +552,15 @@ export async function levelUp(db: Db, userId: string, bruteId: string, body: unk
     if (!check.check) throw new Error(`progression check failed for brute ${b.id}`);
     const spent = requiredXp(displayLevel(b.level_ups));
     const xp = b.xp - spent;
-    const pending = isWaiting(xp, displayLevel(levelUps), cap);
+    const level = displayLevel(levelUps);
+    const pending = isWaiting(xp, level);
+    // reaching the rank's gate opens its tournaments for the rest of the rank; reaching the rewind level ends the boost
+    const gateOpen = b.gate_open || level >= gateLevel(b.rank);
+    const boost = b.boost_until_level !== null && level < b.boost_until_level ? b.boost_until_level : null;
     await tx.query("insert into level_ups (brute_id, idx, choice, options, xp_spent) values ($1, $2, $3, $4, $5)",
       [b.id, index, choice, JSON.stringify(options), spent]);
-    await tx.query("update brutes set level_ups = $2, bits = $3, xp = $4, pending_level_up = $5, gfx = $6 where id = $1",
-      [b.id, levelUps, bitsToHex(next, levelUps), xp, pending, withArmorGfx(b.gfx, b.seed_id, levelUps, next)]);
+    await tx.query("update brutes set level_ups = $2, bits = $3, xp = $4, pending_level_up = $5, gfx = $6, gate_open = $7, boost_until_level = $8 where id = $1",
+      [b.id, levelUps, bitsToHex(next, levelUps), xp, pending, withArmorGfx(b.gfx, b.seed_id, levelUps, next), gateOpen, boost]);
     return { ok: true, repeated: false, level: displayLevel(levelUps), chosen: options[choice as number] };
   });
 }

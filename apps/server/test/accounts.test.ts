@@ -116,9 +116,8 @@ describe("brute ownership and limits", () => {
     const p = await Player.register(h.app, "alice");
     const bad = [
       { name: "x", seedId: 5, gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0" },
-      { name: "Okay", seedId: 0, gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0" },
-      { name: "Okay", seedId: 2 ** 31, gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0" },
       { name: "Okay", seedId: 5, gfx: "1;2;3" },
+      { name: "Okay", gfx: "0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;-1" }, // regular brutes can't use -1 colours
     ];
     for (const body of bad) expect((await p.call("POST", "/api/brutes", body)).status).toBe(400);
   });

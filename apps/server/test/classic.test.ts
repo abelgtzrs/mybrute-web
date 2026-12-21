@@ -17,23 +17,61 @@ const bruteRow = async (id: string) => (await h.db.query("select * from brutes w
 /** Gives the brute enough level so a few fights can't make a level-up pending. */
 const raise = (id: string, levelUps = 20) => h.db.query("update brutes set level_ups = $2, bits = $3 where id = $1", [id, levelUps, "00".repeat(Math.ceil(levelUps / 8))]);
 
-describe("opponent selection", () => {
-  it("offers eight same-level opponents built by the original progression", async () => {
+type Opp = { offerId: string; seedId: number; level: number; category: string; name: string };
+const fight = (p: Player, id: string, o: Opp) => p.call("POST", `/api/brutes/${id}/fights`, { offerId: o.offerId });
+
+describe("training list", () => {
+  it("offers 2 real, 2 first choice, 2 strong (+10%) and 2 elite (+20%) opponents built by the original progression", async () => {
     const { p, b } = await setup();
-    await raise(b.id, 12);
-    const list = await opponents(p, b.id);
-    expect(list).toHaveLength(8);
-    const ids = new Set(list.map((o: { seedId: number }) => o.seedId));
-    expect(ids.size).toBe(8);
-    expect(ids.has(b.seedId)).toBe(false);
+    await raise(b.id, 19); // level 20
+    const list: Opp[] = await opponents(p, b.id);
+    // nobody else plays yet: the real-player slots fall back to random NPCs at the brute's level
+    expect(list.map((o) => [o.category, o.level])).toEqual([
+      ["random", 20], ["random", 20], ["first_choice", 20], ["first_choice", 20], ["strong", 22], ["strong", 22], ["elite", 24], ["elite", 24]]);
+    expect(new Set(list.map((o) => o.seedId)).size).toBe(8);
     for (const o of list) {
-      expect(o.level).toBe(13);
-      expect(o.name).toBe(String(o.seedId));
       const offer = (await h.db.query("select * from opponent_offers where id = $1", [o.offerId])).rows[0];
       const d = describeBrute(offer.seed_id, offer.level_ups, hexToChoices(offer.bits, offer.level_ups));
-      expect(o.attributes).toEqual({ strength: d.fin.force, agility: d.fin.agility, speed: d.fin.speed, life: d.fin.life });
-      expect(o.kit.weapons).toEqual(d.fin.weapons);
+      expect((o as unknown as { attributes: unknown }).attributes).toEqual({ strength: d.fin.force, agility: d.fin.agility, speed: d.fin.speed, life: d.fin.life });
     }
+    const first = list.find((o) => o.category === "first_choice")!;
+    expect((await h.db.query("select bits from opponent_offers where id = $1", [first.offerId])).rows[0].bits).toMatch(/^0*$/);
+  });
+
+  it("copies real players' brutes in range, never the player's own, admin brutes or inactive players", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 19);
+    const bob = await Player.register(h.app, "bob");
+    let seed = 5000;
+    const mk = async (owner: Player, name: string, levelUps: number) => {
+      const r = await owner.newBrute(name, seed++);
+      await raise(r.id, levelUps);
+      return r;
+    };
+    const inRange = await mk(bob, "Inrange", 25);
+    await mk(bob, "Toohigh", 30);
+    const admin = await mk(bob, "Adminbrute", 20);
+    await h.db.query("update brutes set admin_brute = true where id = $1", [admin.id]);
+    await mk(p, "Mine", 20);
+    const list: Opp[] = await opponents(p, b.id);
+    expect(list.filter((o) => o.category === "real").map((o) => o.name)).toEqual(["Inrange"]);
+    expect(list[1].category).toBe("random"); // the second real slot found no one
+    expect(list[0].seedId).toBe(inRange.seedId);
+    // inactive for 30 days: no longer offered
+    await h.db.query("update users set last_active_at = now() - interval '31 days' where username = 'bob'");
+    await fight(p, b.id, list[0]);
+    expect((await opponents(p, b.id))[0].category).toBe("random");
+  });
+
+  it("keeps the list between visits and refills only a fought slot, with its category", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 60);
+    const first: Opp[] = await opponents(p, b.id);
+    expect((await opponents(p, b.id)).map((o: Opp) => o.offerId)).toEqual(first.map((o) => o.offerId));
+    expect((await fight(p, b.id, first[6])).status).toBe(200);
+    const after: Opp[] = await opponents(p, b.id);
+    expect(after.map((o) => o.offerId).filter((x, i) => x !== first[i].offerId)).toEqual([after[6].offerId]);
+    expect(after[6].category).toBe("elite");
   });
 
   it("does not use up a fight or award XP", async () => {
@@ -44,22 +82,20 @@ describe("opponent selection", () => {
     expect([row.xp, row.fights_used]).toEqual([0, 0]);
   });
 
-  it("drops unchosen offers from earlier visits, but keeps the previous list valid", async () => {
-    const { p, b } = await setup();
-    const first = await opponents(p, b.id);
-    const second = await opponents(p, b.id);
-    await opponents(p, b.id);
-    expect((await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: first[0].offerId })).status).toBe(404);
-    // a page still showing the previous list (e.g. it asked twice at once) can fight from it
-    expect((await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: second[0].offerId })).status).toBe(200);
-  });
-
-  it("keeps both lists usable when two requests arrive at once", async () => {
+  it("gives the same list to two requests arriving at once", async () => {
     const { p, b } = await setup();
     const [a, c] = await Promise.all([opponents(p, b.id), opponents(p, b.id)]);
-    for (const list of [a, c]) {
-      const n = (await h.db.query("select count(*)::int n from opponent_offers where id = any($1) and consumed_at is null", [list.map((o: { offerId: string }) => o.offerId)])).rows[0].n;
-      expect(n).toBe(8);
+    expect(a.map((o: Opp) => o.offerId)).toEqual(c.map((o: Opp) => o.offerId));
+    expect((await h.db.query("select count(*)::int n from opponent_offers where consumed_at is null")).rows[0].n).toBe(8);
+  });
+
+  it("pays a win by category: strong 3, elite 4; a loss or draw 1", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 60);
+    const list: Opp[] = await opponents(p, b.id);
+    for (const o of [list[4], list[6]]) {
+      const f = (await p.call("GET", `/api/fights/${(await fight(p, b.id, o)).body.fightId}`)).body.fight;
+      expect(f.xpAwarded).toBe(f.result === "win" ? (o.category === "strong" ? 3 : 4) : 1);
     }
   });
 });
@@ -71,7 +107,8 @@ describe("fights", () => {
     const [o] = await opponents(p, b.id);
     const r = await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: o.offerId });
     expect(r.status).toBe(200);
-    const { fight, brute } = (await p.call("GET", `/api/fights/${r.body.fightId}`)).body;
+    const fr = await p.call("GET", `/api/fights/${r.body.fightId}`);
+    const { fight, brute } = fr.body;
     // replaying the stored input reproduces the stored result and stats exactly
     const replay = runFight(fight.spec);
     expect(replay.win === null ? "draw" : replay.win === 0 ? "win" : "loss").toBe(fight.result);
@@ -237,15 +274,24 @@ describe("lab saves", () => {
   });
 });
 
-describe("importing a Lab brute", () => {
-  it("creates it at the chosen level with its choices, up to the admin's cap", async () => {
+describe("creating brutes", () => {
+  it("gives a regular brute a server-picked id and level 1, whatever is sent", async () => {
+    const p = await Player.register(h.app, "alice");
+    const r = await p.call("POST", "/api/brutes", { name: "Plain", seedId: 18327968, gfx: "0;0;1;2;3;4;5;6;7;8;9;10;11;12;13;14", levelUps: 3, choices: [1, 0, 1] });
+    expect(r.status).toBe(201);
+    const row = await bruteRow(r.body.brute.id);
+    expect(row.seed_id).not.toBe(18327968);
+    expect([row.level_ups, row.admin_brute]).toEqual([0, false]);
+  });
+
+  it("lets only admins create an admin brute at any level with its choices", async () => {
     const p = await Player.register(h.app, "alice");
     const brute = { name: "Imported", seedId: 18327968, gfx: "0;0;1;2;3;4;5;6;7;8;9;10;11;12;13;-1", levelUps: 3, choices: [1, 0, 1, 1] };
-    expect((await p.call("POST", "/api/brutes", brute)).status).toBe(400); // default cap is level 1
-    expect((await p.call("GET", "/api/brutes")).body.maxImportLevel).toBe(1);
-    await h.db.query("insert into settings (key, value) values ('max_import_level', '4')");
-    const r = await p.call("POST", "/api/brutes", brute);
+    expect((await p.call("POST", "/api/admin/brutes", brute)).status).toBe(403);
+    await h.db.query("update users set role = 'admin' where username = 'alice'");
+    const r = await p.call("POST", "/api/admin/brutes", brute);
     expect(r.status).toBe(201);
+    expect(r.body.brute.adminBrute).toBe(true);
     const row = await bruteRow(r.body.brute.id);
     expect(row.level_ups).toBe(3);
     expect(hexToChoices(row.bits, 3)).toEqual([1, 0, 1]);
@@ -253,8 +299,8 @@ describe("importing a Lab brute", () => {
     const cell = (await p.call("GET", `/api/brutes/${r.body.brute.id}`)).body;
     expect(cell.levelUps.map((l: { level: number; choice: number; at: unknown }) => [l.level, l.choice, l.at])).toEqual([[2, 1, null], [3, 0, null], [4, 1, null]]);
     expect(cell.levelUps[1].chosen).toEqual(pendingOptions(brute.seedId, 1, [1])[0]);
-    expect((await p.call("POST", "/api/brutes", { ...brute, name: "Too high", levelUps: 4 })).status).toBe(400);
-    expect((await p.call("POST", "/api/brutes", { ...brute, name: "Short", choices: [1] })).status).toBe(400);
+    expect((await p.call("POST", "/api/admin/brutes", { ...brute, name: "Too high", levelUps: 500, choices: Array(500).fill(0) })).status).toBe(400);
+    expect((await p.call("POST", "/api/admin/brutes", { ...brute, name: "Short", choices: [1] })).status).toBe(400);
   });
 });
 
@@ -289,46 +335,36 @@ describe("appearance", () => {
 });
 
 describe("ranks and caps", () => {
-  it("starts brutes at rank 0, flags brutes an admin creates, and keeps the flag after demotion", async () => {
+  it("starts brutes at rank 0, flags admin brutes, and keeps the flag after demotion", async () => {
     const { p, b } = await setup();
     const cell = (await p.call("GET", `/api/brutes/${b.id}`)).body.brute;
     expect(cell.rank.rank).toBe(0);
     expect(cell.adminBrute).toBe(false);
     await h.db.query("update users set role = 'admin' where username = 'alice'");
-    const second = await p.newBrute("Boss", 4242);
+    expect((await bruteRow((await p.newBrute("Regular")).id)).admin_brute).toBe(false); // an admin's regular brute is a regular brute
+    const second = (await p.call("POST", "/api/admin/brutes", { name: "Boss", seedId: 4242, gfx: "0;0;1;2;3;4;5;6;7;8;9;10;11;12;13;14" })).body.brute;
     expect((await p.call("GET", `/api/brutes/${second.id}`)).body.brute.adminBrute).toBe(true);
     await h.db.query("update users set role = 'player' where username = 'alice'");
     expect((await p.call("GET", `/api/brutes/${second.id}`)).body.brute.adminBrute).toBe(true);
   });
 
-  it("banks XP at the cap without a waiting level-up, and fights stay allowed", async () => {
+  it("has no level cap: XP always turns into a waiting level-up", async () => {
     const { p, b } = await setup();
-    await raise(b.id, 19); // level 20 = rank 0 cap
-    await h.db.query("update brutes set xp = 100 where id = $1", [b.id]);
+    await raise(b.id, 219); // level 220, past the old top cap
+    await h.db.query("update brutes set xp = 300 where id = $1", [b.id]);
     const [o] = await opponents(p, b.id);
-    const r = await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: o.offerId });
-    expect(r.status).toBe(200);
-    const row = await bruteRow(b.id);
-    expect(row.pending_level_up).toBe(false);
-    expect([101, 102]).toContain(row.xp);
-    expect((await p.call("GET", `/api/brutes/${b.id}`)).body.brute.banked).toBe(true);
-  });
-
-  it("refuses a level-up at the cap", async () => {
-    const { p, b } = await setup();
-    await raise(b.id, 19);
-    await h.db.query("update brutes set xp = 100, pending_level_up = true where id = $1", [b.id]);
-    const r = await p.call("POST", `/api/brutes/${b.id}/level-up`, { index: 19, choice: 0 });
-    expect(r.status).toBe(409);
-    expect(r.body.error).toBe("level_cap");
-  });
-
-  it("lets an admin brute level past the cap", async () => {
-    const { p, b } = await setup();
-    await raise(b.id, 19);
-    await h.db.query("update brutes set xp = 100, admin_brute = true where id = $1", [b.id]);
-    const [o] = await opponents(p, b.id);
-    await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: o.offerId });
+    expect((await p.call("POST", `/api/brutes/${b.id}/fights`, { offerId: o.offerId })).status).toBe(200);
     expect((await bruteRow(b.id)).pending_level_up).toBe(true);
+    const r = await p.call("POST", `/api/brutes/${b.id}/level-up`, { index: 219, choice: 0 });
+    expect([r.status, r.body.level]).toEqual([200, 221]);
+  });
+
+  it("levelling up to the rank's gate opens it for the rest of the rank", async () => {
+    const { p, b } = await setup();
+    await raise(b.id, 8); // level 9; rank 0's gate is level 10
+    await h.db.query("update brutes set xp = 18, pending_level_up = true where id = $1", [b.id]);
+    expect((await bruteRow(b.id)).gate_open).toBe(false);
+    await p.call("POST", `/api/brutes/${b.id}/level-up`, { index: 8, choice: 0 });
+    expect((await bruteRow(b.id)).gate_open).toBe(true);
   });
 });

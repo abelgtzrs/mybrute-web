@@ -133,8 +133,8 @@ export function BenchPage() {
           )}
           <div className="bench-import">
             <label>
-              Import brute codes <span className="muted">(one per line{typeof view === "object" ? `, into ${view.collection}` : ""})</span>
-              <textarea rows={3} value={code} placeholder={"MYBRUTE1:...\nMYBRUTE1:..."} onChange={(e) => setCode(e.target.value)} />
+              Import brutes <span className="muted">(JSON: one brute or a list{typeof view === "object" ? `, into ${view.collection}` : ""})</span>
+              <textarea rows={1} value={code} placeholder={'[{ "name": "Axe tank", "id": 12345, ... }]'} onChange={(e) => setCode(e.target.value)} />
             </label>
             <button type="button" className="btn small" disabled={!code.trim()} onClick={doImport}>Import to bench</button>
             {codeError && <p className="field-error" role="alert" style={{ whiteSpace: "pre-line" }}>{codeError}</p>}
@@ -155,11 +155,11 @@ export function BenchPage() {
               </select>
             </label>
             {shown.length > 1 && (
-              <button type="button" className="btn small ghost" title="Copy the code of every save shown, one per line" onClick={() => copy(exportBrutes(shown.map((s) => s.brute)), `${shown.length} brute codes`)}>Export shown</button>
+              <button type="button" className="btn small ghost" title="Copy every save shown as one JSON list" onClick={() => copy(exportBrutes(shown.map((s) => s.brute)), `${shown.length} brutes as JSON`)}>Export shown</button>
             )}
           </div>
           {!bench.length ? (
-            <p className="muted">Nothing saved yet. Save a brute from the Lab's editor, or import brute codes here.</p>
+            <p className="muted">Nothing saved yet. Save a brute from the Lab's editor, or import brute JSON here.</p>
           ) : !shown.length ? (
             <p className="muted">No saves match.</p>
           ) : (
@@ -177,7 +177,7 @@ export function BenchPage() {
                       onAdd={(name) => addTo([s], name)}
                       onNew={() => askNewCollection([s])}
                       onRemove={(name) => removeFrom(s, name)}
-                      onExport={() => copy(exportBrute(s.brute), "Brute code")}
+                      onExport={() => copy(exportBrute(s.brute), "Brute JSON")}
                       onDelete={() => deleteSave(s)}
                     />
                   ))}
@@ -240,7 +240,7 @@ function BenchCard({ item, collections, onOpen, onFight, onAdd, onNew, onRemove,
       <div className="row">
         <button type="button" className="btn small" title="Open this save in the Lab's editor" onClick={onOpen}>Open in Lab</button>
         <button type="button" className="btn small" title="Start a Lab fight with this brute against a random one" onClick={onFight}>Fight</button>
-        <button type="button" className="btn small ghost" aria-label={`Copy code for ${item.label}`} onClick={onExport}>Export</button>
+        <button type="button" className="btn small ghost" aria-label={`Copy JSON for ${item.label}`} onClick={onExport}>Export</button>
         <button type="button" className="btn small ghost" aria-label={`Delete ${item.label}`} onClick={onDelete}>Delete</button>
       </div>
     </li>

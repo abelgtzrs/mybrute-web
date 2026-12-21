@@ -36,7 +36,7 @@ export function FightScreen({ lab }: { lab: Lab }) {
             </button>
           )}
           {playback ? (
-            <FightSwf key={playback.nonce} params={playback.params} label="Fight playback" />
+            <FightSwf key={playback.nonce} swf={playback.swf} params={playback.params} label="Fight playback" />
           ) : (
             <div className="stage-empty">
               <p>Press Play to watch this fight in the original Flash client.</p>

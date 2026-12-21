@@ -21,7 +21,7 @@ export function AdminOverview() {
           <div><dt>Signed in</dt><dd>{c.sessions.toLocaleString()}</dd><dd className="small">active sessions</dd></div>
           <div><dt>Admins</dt><dd>{c.admins}</dd><dd className="small"><Link to="/admin/players?filter=suspended">{c.suspended} suspended</Link></dd></div>
         </dl>
-        <p className="hint">Days run on Bordeaux time; today is {data.day}. Each brute gets {data.settings.dailyFights} fights a day, and each player {data.settings.maxBrutesDefault} brutes unless set otherwise. <Link to="/admin/settings">Change the rules</Link></p>
+        <p className="hint">Days run on Bordeaux time; today is {data.day}. Each brute gets {data.settings.dailyFights} fights a day, and each player starts with {data.settings.maxBrutesDefault} brute slots, plus one at ranks 4, 8, 12, 16 and 20 (up to 8), unless set otherwise. <Link to="/admin/settings">Change the rules</Link></p>
       </section>
 
       <section className="panel admin-top" aria-labelledby="ov-top">

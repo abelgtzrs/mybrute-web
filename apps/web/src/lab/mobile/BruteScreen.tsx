@@ -336,7 +336,7 @@ function SaveAndExport({ lab, open }: { lab: Lab; open: Open }) {
             )
           }
         >
-          Export code
+          Export JSON
         </button>
         {copied && <span className="muted" role="status">{copied}</span>}
       </div>

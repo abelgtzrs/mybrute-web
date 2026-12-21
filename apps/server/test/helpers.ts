@@ -12,7 +12,7 @@ export async function harness(): Promise<Harness> {
 }
 
 export async function reset(db: Db) {
-  await db.query("truncate users, sessions, brutes, level_ups, opponent_offers, fights, lab_payloads, lab_brutes, classic_tournaments, tournament_saves, admin_log restart identity cascade");
+  await db.query("truncate users, sessions, brutes, level_ups, opponent_offers, fights, lab_payloads, lab_brutes, classic_tournaments, tournament_saves, admin_log, rankings, ranking_rebuilds, capsule_rewinds, bosses, hall_of_fame, feed_events, news, hof_months_closed, tower_tries, tower_medals, tower_weeks_closed restart identity cascade");
   await db.query("update settings set value = '5' where key = 'max_brutes_default'");
   await db.query("update settings set value = '10' where key = 'daily_fights'");
   await db.query("delete from settings where key = 'max_import_level'");
@@ -41,6 +41,7 @@ export class Player {
     return p;
   }
 
+  // seedId is ignored now: the server picks regular brutes' ids
   async newBrute(name: string, seedId = 1000 + Math.floor(Math.random() * 1e6), gfx = "0;0;1;2;3;4;5;6;7;8;9;10;11;12;13;14") {
     const r = await this.call("POST", "/api/brutes", { name, seedId, gfx });
     if (r.status !== 201) throw new Error(`create failed: ${JSON.stringify(r.body)}`);

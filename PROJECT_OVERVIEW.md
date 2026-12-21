@@ -199,7 +199,7 @@ Admin routes are protected by `RequireAdmin`.
 | `apps/web/src/classic/FightRow.tsx` | Reusable history-row component. Shows result, opponent, date, and a link to fight playback. |
 | `apps/web/src/classic/History.tsx` | Paginated fight-history page. Loads saved results for one brute and renders `FightRow` components. |
 | `apps/web/src/classic/LevelUp.tsx` | Level-up page. Displays the two server-generated rewards and submits the selected reward. |
-| `apps/web/src/classic/Rank.tsx` | Rank icon and the "Admin brute" label. (The rank panel itself lives in `Cell.tsx`.) Uses the icons in `apps/web/public/ranks/` (0 to 11). |
+| `apps/web/src/classic/Rank.tsx` | Rank icon and the "Admin brute" label. (The rank panel itself lives in `Cell.tsx`.) Each rank's icon path comes from `classic.toml` (the original icons in `apps/web/public/ranks/` are 0 to 11). |
 | `apps/web/src/classic/Tournament.tsx` | Ranked tournament page. Opens the next round and shows the bracket result so far. |
 
 ### Classic gameplay sequence
@@ -324,7 +324,9 @@ Implements daily ranked tournaments for Classic brutes:
 
 - Entering a brute into the day's tournament. The whole bracket is simulated at entry and stored hidden in `classic_tournaments`.
 - Opening rounds one at a time. A round's fight is written to `fights` and paid only when the player opens it.
-- Listing tournaments and viewing one, plus the time capsule rewind.
+- Listing tournaments and viewing one, plus the time capsule (rewind, undo, path journal).
+
+Every Classic design number (XP curve, the 24 ranks, divisions, gates, brackets, time capsule) is read at startup from `apps/server/config/classic.toml` by `classic-config.ts`; `classic-mode-decisions-2026-12-07.md` next to it explains each one.
 
 ### `apps/server/src/bracket.ts`
 
@@ -383,7 +385,9 @@ Authentication routes are supplied through `authPlugin` from `auth.ts`. The fron
 | `GET` | `/api/brutes/:id/tournaments` | List the brute's ranked tournaments (paginated). |
 | `GET` | `/api/brutes/:id/tournaments/:tid` | Load one ranked tournament. |
 | `POST` | `/api/brutes/:id/tournaments/:tid/open` | Open the next round(s) and pay for them. |
-| `POST` | `/api/brutes/:id/time-capsule` | Rewind a brute at its level cap to a lower level. |
+| `POST` | `/api/brutes/:id/time-capsule` | Spend time capsule charges to rewind a brute to a lower level. |
+| `POST` | `/api/brutes/:id/time-capsule/undo` | Undo today's rewind (until the daily reset or a tournament entry). |
+| `GET` | `/api/brutes/:id/time-capsule` | The owner's path journal of past rewinds. |
 
 ### Laboratory API
 

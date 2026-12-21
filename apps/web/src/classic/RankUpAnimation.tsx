@@ -11,7 +11,8 @@ const TIMEOUT_MS = 10000;
  * rankup.swf plays the whole sequence in one load (original art and fight timing) and cues the page to cut to black
  * and to show the new arena, so nothing reloads in between. Escape or a click skips. onDone runs exactly once.
  */
-export function RankUpAnimation({ gfx, fromRank, onDone }: { gfx: string; fromRank: number; onDone: () => void }) {
+/** fromArena / toArena: which rank's arena art each scene shows (public/arenas/rank-N.png). */
+export function RankUpAnimation({ gfx, fromArena, toArena, onDone }: { gfx: string; fromArena: number; toArena: number; onDone: () => void }) {
   const [scene, setScene] = useState<Scene>("old");
   const finished = useRef(false);
   const finish = useRef(() => {});
@@ -30,7 +31,7 @@ export function RankUpAnimation({ gfx, fromRank, onDone }: { gfx: string; fromRa
     return () => { clearTimeout(t); window.removeEventListener("keydown", onKey); black.dispose(); arena.dispose(); end.dispose(); setParams(null); };
   }, [gfx]);
 
-  const arena = scene === "black" ? undefined : { backgroundImage: `url(/arenas/rank-${scene === "old" ? fromRank : fromRank + 1}.png)` };
+  const arena = scene === "black" ? undefined : { backgroundImage: `url(/arenas/rank-${scene === "old" ? fromArena : toArena}.png)` };
   return (
     <div className="rankup-overlay" role="dialog" aria-label="Rank up" onClick={() => finish.current()}>
       <div className="rankup-stage" style={arena}>

@@ -204,7 +204,7 @@ GladAPI.describe = function(id,n,bits) {
 	var levels = [];
 	while(g.lvl < n) {
 		var l = g.nextLevel();
-		var bit = g.lvl < bits.length && bits[g.lvl] == 1 ? 1 : 0;
+		var bit = bits.pick ? bits[g.lvl] = bits.pick(GladAPI.opt(l[0]),GladAPI.opt(l[1]),g.lvl) : g.lvl < bits.length && bits[g.lvl] == 1 ? 1 : 0; // MyBrute++ patch: bits.pick(opt0, opt1, i) chooses each level-up as it is offered and records it in bits
 		if(bit > 0) {
 			var _this = g.seed;
 			var _this1 = g.seed;

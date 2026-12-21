@@ -2,6 +2,7 @@ import { buildApp } from "./app";
 import { config } from "./config";
 import { createPool } from "./db";
 import { migrate } from "./migrate";
+import { rebuildIfDue } from "./rankings";
 
 let url = config.databaseUrl;
 let stopDevDb: (() => Promise<void>) | null = null;
@@ -24,7 +25,13 @@ if (config.adminUsernames.length) {
 const app = await buildApp({ db, webDist: config.webDist, logger: true });
 await app.listen({ port: config.port, host: config.host });
 
+// rankings rebuild at their scheduled times; checking every minute also catches up on one missed while down
+const rebuild = () => rebuildIfDue(db).then((done) => { if (done) app.log.info("Rankings rebuilt."); }, (e) => app.log.error(e));
+await rebuild();
+const rebuildTimer = setInterval(rebuild, 60_000);
+
 const shutdown = async () => {
+  clearInterval(rebuildTimer);
   await app.close();
   await db.end();
   if (stopDevDb) await stopDevDb();

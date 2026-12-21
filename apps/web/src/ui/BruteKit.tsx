@@ -36,11 +36,12 @@ export function KitList({ kit, hideEmpty = false }: { kit: KitValues; hideEmpty?
   );
 }
 
-export function XpBar({ xp, required, label = true, banked = false }: { xp: number; required: number; label?: boolean; banked?: boolean }) {
+/** boost: the time capsule's double XP is on (until the brute is back at the level it rewound from). */
+export function XpBar({ xp, required, label = true, boost = false }: { xp: number; required: number; label?: boolean; boost?: boolean }) {
   const pct = Math.min(100, Math.round((xp / required) * 100));
   return (
     <div className="xp">
-      {label && <div className="xp-label"><span>Experience</span><span>{xp} / {required} XP{banked && " (banked)"}</span></div>}
+      {label && <div className="xp-label"><span>Experience</span><span>{xp} / {required} XP{boost && " (double XP)"}</span></div>}
       <div className="xp-track" role="progressbar" aria-valuemin={0} aria-valuemax={required} aria-valuenow={Math.min(xp, required)} aria-label="Experience toward the next level">
         <div className="xp-fill" style={{ width: `${pct}%` }} />
       </div>

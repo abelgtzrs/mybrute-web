@@ -8,6 +8,9 @@ import "./styles.css";
 import "./classic.css";
 import "./admin.css";
 import "./lab.css";
+import { applyFontPrefs } from "./ui/fontPrefs";
+
+applyFontPrefs();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

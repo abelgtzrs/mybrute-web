@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { describe as describeBrute, pendingOptions } from "@mybrute/engine";
+import { classicDay } from "../src/rules";
 import { harness, Player, reset, type Harness } from "./helpers";
 
 let h: Harness;
@@ -40,7 +41,7 @@ describe("admin access", () => {
     const r = (await admin.call("GET", "/api/admin/overview")).body;
     expect(r.counts).toMatchObject({ users: 2, admins: 1, brutes: 1, fights: 0 });
     expect(r.topBrutes[0]).toMatchObject({ name: "Hero", level: 1, owner: { username: "alice" } });
-    expect(r.settings).toEqual({ maxBrutesDefault: 5, dailyFights: 10, maxImportLevel: 1 });
+    expect(r.settings).toEqual({ maxBrutesDefault: 5, dailyFights: 10 });
   });
 });
 
@@ -128,7 +129,7 @@ describe("managing brutes", () => {
     expect(cell.recentFights).toHaveLength(1);
     expect((await admin.call("GET", `/api/admin/fights/${fightId}`)).body.fight.id).toBe(fightId);
     expect((await admin.call("GET", `/api/admin/fights?q=Hero`)).body.fights).toHaveLength(1);
-    expect((await admin.call("GET", "/api/admin/brutes?q=18327968")).body.brutes).toHaveLength(1);
+    expect((await admin.call("GET", `/api/admin/brutes?q=${b.seedId}`)).body.brutes).toHaveLength(1);
   });
 
   it("sets XP and the level-up flag follows the normal rule", async () => {
@@ -140,11 +141,12 @@ describe("managing brutes", () => {
     expect((await admin.call("POST", `/api/admin/brutes/${b.id}/xp`, { xp: -3 })).status).toBe(400);
   });
 
-  it("set XP follows the cap", async () => {
+  it("set XP leaves a level-up waiting unless today's capsule rewind holds it", async () => {
     const { admin, b } = await setup();
     await h.db.query("update brutes set level_ups = 19, bits = $2 where id = $1", [b.id, "000000"]);
-    const r = await admin.call("POST", `/api/admin/brutes/${b.id}/xp`, { xp: 500 });
-    expect(r.body.pendingLevelUp).toBe(false);
+    expect((await admin.call("POST", `/api/admin/brutes/${b.id}/xp`, { xp: 500 })).body.pendingLevelUp).toBe(true);
+    await h.db.query("update brutes set capsule_hold_day = $2 where id = $1", [b.id, classicDay()]);
+    expect((await admin.call("POST", `/api/admin/brutes/${b.id}/xp`, { xp: 500 })).body.pendingLevelUp).toBe(false);
   });
 
   it("gives back today's fights", async () => {
@@ -160,6 +162,7 @@ describe("managing brutes", () => {
 
   it("refreshes today's tournament so the brute can enter again", async () => {
     const { admin, alice, b } = await setup();
+    await h.db.query("update brutes set level_ups = 9, bits = '0000' where id = $1", [b.id]); // tournaments open at level 10
     expect((await admin.call("POST", `/api/admin/brutes/${b.id}/reset-tournament`)).body.error).toBe("no_tournament");
     expect((await alice.call("POST", `/api/brutes/${b.id}/tournament`)).status).toBe(200);
     expect((await alice.call("POST", `/api/brutes/${b.id}/tournament`)).status).toBe(409);

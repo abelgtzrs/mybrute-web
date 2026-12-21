@@ -7,5 +7,6 @@ export function roman(n: number): string {
   return out;
 }
 
-/** "Padawan II" for division index 1. */
-export const rankLabel = (r: { name: string; division: number }) => `${r.name} ${roman(r.division + 1)}`;
+/** "Padawan II" for division index 1; at the top rank "Rank 24, tier 3 II" (divisions count within the legend tier). */
+export const rankLabel = (r: { name: string; division: number; tier?: number | null }) =>
+  `${r.name}${r.tier == null ? "" : `, tier ${r.tier}`} ${roman(r.division + 1)}`;
