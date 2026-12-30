@@ -1,0 +1,19 @@
+/* Fonts, type colours and themes used by both pages. */
+@font-face { font-family: Pixel; src: url(/fonts/pixel.woff2); font-weight: 600; }
+@font-face { font-family: Text; src: url(/fonts/text-500.woff2); font-weight: 500; }
+@font-face { font-family: Text; src: url(/fonts/text-700.woff2); font-weight: 700; }
+
+:root { --main: #2f6fc4; --deep: #14305c; --darkest: #0b1c38; --accent: #ffd15c; }
+[data-theme="fire"] { --main: #d8482b; --deep: #7a1f1a; --darkest: #3d0f12; --accent: #ffc247; }
+[data-theme="leaf"] { --main: #3f9b46; --deep: #1c5637; --darkest: #0c2d20; --accent: #ffe066; }
+[data-theme="night"] { --main: #5a4fb0; --deep: #2a2459; --darkest: #14112e; --accent: #8fe3d6; }
+
+* { box-sizing: border-box; margin: 0; font-variant-ligatures: none; } /* the pixel font draws "fi" as one odd shape */
+
+.type { background: var(--type, #8a8a78); color: #fff; font-weight: 700; text-transform: uppercase; text-shadow: 0 1px 1px #0008; border-radius: 4px; padding: 0 7px; }
+[data-type="normal"] { --type: #8c8a73; } [data-type="fire"] { --type: #d9622b; } [data-type="water"] { --type: #4478d6; }
+[data-type="grass"] { --type: #4c9a3c; } [data-type="electric"] { --type: #c79a12; } [data-type="ice"] { --type: #45a3a8; }
+[data-type="fighting"] { --type: #a8332c; } [data-type="poison"] { --type: #8f4093; } [data-type="ground"] { --type: #ab8436; }
+[data-type="flying"] { --type: #7f6fd0; } [data-type="psychic"] { --type: #d9467a; } [data-type="bug"] { --type: #83911b; }
+[data-type="rock"] { --type: #93802f; } [data-type="ghost"] { --type: #63528a; } [data-type="dragon"] { --type: #5a35d1; }
+[data-type="dark"] { --type: #5c493c; } [data-type="steel"] { --type: #7d7d9c; }

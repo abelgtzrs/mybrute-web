@@ -1,0 +1,5 @@
+# Your saved overlay settings, downloaded sprites, and the file the emulator script writes.
+.state/
+.cache/
+bizhawk/live/*
+!bizhawk/live/.gitkeep

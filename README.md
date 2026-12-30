@@ -18,6 +18,7 @@ the Haxe-compiled `Gladiator` and `Arena` (progression and combat) and the origi
 | `packages/engine` | The original engine files, vendored unchanged (see `vendor/VENDOR.md`), plus typed adapters: payload build/import, progression, appearance, inventory, combat stats, the Lab's avoid list. Shared by the browser and the server. |
 | `apps/server` | Fastify API + PostgreSQL: accounts, sessions, brutes, opponents, fights, level-ups, Lab and tournament saves. SQL migrations in `migrations/`. |
 | `apps/web` | Vite + React app: Classic, Laboratory, and Tournaments pages. Ruffle is pinned and self-hosted from `public/ruffle`; SWFs live in `public/swf`. |
+| `apps/stream-overlay` | Not part of MyBrute: a Pokémon overlay for OBS that runs on your own computer. See its [README](apps/stream-overlay/README.md). |
 | `legacy/` | The previous single-page lab and the client-only prototype, kept for reference. |
 
 ## Engine knowledge base

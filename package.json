@@ -8,6 +8,8 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "overlay": "npm run start -w @mybrute/stream-overlay",
+    "overlay:demo": "npm run demo -w @mybrute/stream-overlay",
     "build": "npm run build -w @mybrute/web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

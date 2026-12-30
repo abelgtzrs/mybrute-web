@@ -1,0 +1,121 @@
+/* The overlay is always exactly 1920 x 1080. Each layout only moves the pieces around. */
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+body { position: relative; font: 500 24px/1.2 Text, sans-serif; color: #2b2b33; }
+
+/* Game windows: GBA is 240x160 shown 5 times larger. DS screens are 256x192, shown 4 and 2 times larger. */
+body[data-layout="gba"] {
+  --x1: 32px; --y1: 32px; --w1: 1200px; --h1: 800px;
+  --x2: 0px; --y2: 0px; --w2: 0px; --h2: 0px;
+  --spot: 32px 32px 748px 1264px; /* top right bottom left */
+  --side: 348px 32px 248px 1264px;
+}
+body[data-layout="ds"] {
+  --x1: 32px; --y1: 32px; --w1: 1024px; --h1: 768px;
+  --x2: 1088px; --y2: 32px; --w2: 512px; --h2: 384px;
+  --spot: 448px 320px 280px 1088px;
+  --side: 32px 32px 280px 1632px;
+}
+
+#backdrop {
+  position: absolute; inset: 0;
+  background:
+    repeating-linear-gradient(135deg, #ffffff0a 0 24px, transparent 24px 48px),
+    linear-gradient(160deg, var(--main), var(--deep) 55%, var(--darkest));
+  /* One outline around everything, then one around each hole. "evenodd" leaves the holes empty. */
+  clip-path: polygon(evenodd,
+    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    var(--x1) var(--y1), calc(var(--x1) + var(--w1)) var(--y1), calc(var(--x1) + var(--w1)) calc(var(--y1) + var(--h1)), var(--x1) calc(var(--y1) + var(--h1)), var(--x1) var(--y1), 0 0,
+    var(--x2) var(--y2), calc(var(--x2) + var(--w2)) var(--y2), calc(var(--x2) + var(--w2)) calc(var(--y2) + var(--h2)), var(--x2) calc(var(--y2) + var(--h2)), var(--x2) var(--y2), 0 0);
+}
+.frame { position: absolute; box-shadow: 0 0 0 4px var(--accent), 0 0 0 10px var(--darkest); border-radius: 2px; }
+#frame1 { left: var(--x1); top: var(--y1); width: var(--w1); height: var(--h1); }
+#frame2 { left: var(--x2); top: var(--y2); width: var(--w2); height: var(--h2); }
+[data-layout="gba"] #frame2 { display: none; }
+
+/* The cream text box look of the gen 3 games. */
+.box { background: #fbf7ea; border: 4px solid var(--darkest); border-radius: 12px; box-shadow: inset 0 0 0 4px var(--accent); padding: 16px 20px; }
+.pixel, h2 { font-family: Pixel, monospace; font-weight: 600; }
+[hidden] { display: none !important; }
+.muted { color: #6a6673; }
+
+/* ---- the Pokémon in the spotlight ---- */
+#spotlight { position: absolute; inset: var(--spot); display: grid; grid-template: "art head" auto "art facts" auto "moves moves" 1fr / 168px 1fr; column-gap: 16px; }
+#spotlight .art { grid-area: art; height: 150px; display: grid; place-items: center; background: radial-gradient(#0000001f 0 45%, transparent 46%) 50% 105% / 100% 44% no-repeat; }
+.art img { image-rendering: pixelated; max-width: 100%; max-height: 100%; }
+#spotlight .art img { height: 140px; object-fit: contain; }
+#spotlight h2 { grid-area: head; font-size: 36px; line-height: 1.1; display: flex; gap: 10px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+#spotlight h2 small { font-size: 26px; margin-left: auto; }
+.facts { grid-area: facts; display: grid; gap: 4px; align-content: start; }
+.facts p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moves { grid-area: moves; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-content: end; list-style: none; padding: 0; }
+.moves li { background: var(--type, #8a8a78); color: #fff; border-radius: 6px; padding: 3px 12px; display: flex; justify-content: space-between; gap: 8px; font-weight: 700; text-shadow: 0 1px 1px #0008; white-space: nowrap; }
+.moves li span { overflow: hidden; text-overflow: ellipsis; }
+[data-layout="ds"] #spotlight { grid-template-columns: 140px 1fr; }
+
+/* ---- run info, goal and chat ---- */
+#side { position: absolute; inset: var(--side); display: flex; flex-direction: column; gap: 16px; }
+body.no-spotlight[data-layout="gba"] #side { top: 32px; }
+#run h2 { font-size: 30px; }
+#run dl { display: grid; grid-template-columns: repeat(4, auto); gap: 0 20px; justify-content: space-between; margin-top: 6px; }
+#run dt { font-size: 18px; line-height: 1; color: #6a6673; }
+#run dd { font-weight: 700; margin: 2px 0 0; }
+.badges { display: flex; gap: 8px; margin-top: 10px; }
+.badges i { flex: 1; height: 14px; border-radius: 7px; background: #0002; }
+.badges i.on { background: var(--main); box-shadow: inset 0 3px 0 #fff6; }
+.badges i.new { animation: pop 1s; }
+[data-layout="ds"] #run dl { grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+[data-layout="ds"] #side .box { padding: 14px 16px; }
+
+#goal .row { display: flex; justify-content: space-between; font-weight: 700; }
+.bar { height: 14px; border-radius: 7px; background: #0002; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--main); transition: width .6s, background .6s; }
+#goal .bar { margin-top: 6px; }
+
+#chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#viewers { font-size: 18px; line-height: 1; color: #6a6673; padding-bottom: 6px; }
+/* New lines come in at the bottom; old ones fade out at the top. */
+#chat ul { flex: 1; min-height: 0; overflow: hidden; list-style: none; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; mask-image: linear-gradient(transparent, #000 36px); }
+#chat li { flex: none; }
+#chat li { overflow-wrap: anywhere; animation: rise .3s; }
+#chat b { color: var(--deep); margin-right: 8px; }
+#chat [data-role="owner"] b { color: #b8391f; } #chat [data-role="mod"] b { color: #3059b8; } #chat [data-role="member"] b { color: #23803a; }
+
+/* ---- the six team cards ---- */
+#team { position: absolute; left: 32px; right: 32px; bottom: 32px; height: 184px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+[data-layout="ds"] #team { height: 216px; }
+.card { position: relative; padding: 12px 14px; display: grid; grid-template: "art info" 1fr "bars bars" auto / 96px 1fr; column-gap: 10px; transition: transform .3s; min-width: 0; }
+.card.empty { background: #0003; border-style: dashed; box-shadow: none; }
+.card.active { transform: translateY(-14px); box-shadow: inset 0 0 0 4px var(--accent), 0 0 0 4px var(--accent); }
+.card .art { grid-area: art; height: 96px; display: grid; place-items: center; }
+.card .art img { height: 90px; object-fit: contain; }
+.card .info { grid-area: info; min-width: 0; }
+.card .name { font: 600 25px/1.1 Pixel, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .level { font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.card .types { display: flex; gap: 4px; font-size: 17px; margin-top: 4px; }
+.card .types .type { padding: 0 5px; }
+.card .item { position: absolute; left: 76px; top: 78px; width: 34px; image-rendering: pixelated; }
+.card .bars { grid-area: bars; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
+.card .hp { font-weight: 700; font-size: 22px; line-height: 1; min-width: 74px; text-align: right; }
+.card .exp { grid-column: 1 / -1; height: 5px; }
+.card .exp i { background: #3f9fe0; }
+.gender-male { color: #3a6fd0; } .gender-female { color: #d0457a; }
+.shiny { color: #c98a00; }
+.fainted { background: #cfcbc4; }
+.fainted .art img { filter: grayscale(1) brightness(.75); }
+.card.level-up { animation: glow 1.6s; }
+.card.hurt .art img { animation: shake .4s; }
+
+.status { font-size: 17px; font-weight: 700; color: #fff; border-radius: 4px; padding: 0 6px; background: #555; }
+.status[data-status="poison"] { background: #8f4093; } .status[data-status="burn"] { background: #d1512a; }
+.status[data-status="freeze"] { background: #3a94a6; } .status[data-status="paralysis"] { background: #a67c00; } .status[data-status="sleep"] { background: #6b6b7d; }
+
+/* ---- alerts slide up over the bottom of the game ---- */
+#alert { position: absolute; left: calc(var(--x1) + var(--w1) / 2); top: calc(var(--y1) + var(--h1) - 150px); width: 760px; margin-left: -380px; text-align: center; opacity: 0; transform: translateY(40px); transition: .4s; }
+#alert.show { opacity: 1; transform: none; }
+#alert strong { display: block; font: 600 38px/1.15 Pixel, monospace; color: var(--deep); overflow-wrap: anywhere; }
+#alert span { display: block; font-size: 28px; max-height: 2.4em; overflow: hidden; overflow-wrap: anywhere; }
+
+@keyframes pop { 40% { transform: scale(1.15, 2.2); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes glow { 30% { background: var(--accent); } }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overlay control panel</title>
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="control.css">
+</head>
+<body>
+  <header>
+    <h1>Overlay control panel</h1>
+    <p id="lights"></p>
+  </header>
+  <p id="message" role="status" aria-live="polite"></p>
+  <main>
+    <section><h2>Setup</h2><div id="settings"></div></section>
+    <section id="team-section"><h2>Team</h2><p id="team-help"></p><div id="team"></div><form id="add" hidden></form></section>
+    <section><h2>Run info</h2><div id="run"></div></section>
+    <section><h2>YouTube and goal</h2><div id="stream"></div></section>
+  </main>
+  <datalist id="pokemon-names"></datalist><datalist id="move-names"></datalist><datalist id="item-names"></datalist>
+  <script type="module" src="control.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Stream overlay</title>
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body data-layout="gba" hidden>
+  <!-- The coloured backdrop, with see-through holes where OBS shows the game. -->
+  <div id="backdrop"></div>
+  <div class="frame" id="frame1"></div>
+  <div class="frame" id="frame2"></div>
+
+  <section id="spotlight" class="box"></section>
+
+  <div id="side">
+    <section id="run" class="box"></section>
+    <section id="goal" class="box"></section>
+    <section id="chat" class="box"><p id="viewers"></p><ul></ul></section>
+  </div>
+
+  <section id="team"></section>
+  <div id="alert" class="box"><strong></strong><span></span></div>
+  <script type="module" src="overlay.js"></script>
+</body>
+</html>
