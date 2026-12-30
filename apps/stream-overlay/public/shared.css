@@ -8,7 +8,9 @@
 [data-theme="leaf"] { --main: #3f9b46; --deep: #1c5637; --darkest: #0c2d20; --accent: #ffe066; }
 [data-theme="night"] { --main: #5a4fb0; --deep: #2a2459; --darkest: #14112e; --accent: #8fe3d6; }
 
-* { box-sizing: border-box; margin: 0; font-variant-ligatures: none; } /* the pixel font draws "fi" as one odd shape */
+* { box-sizing: border-box; margin: 0; }
+/* The pixel font draws "fi" as one odd shape. "font:" rules turn that back on, so this needs !important. */
+* { font-variant-ligatures: none !important; }
 
 .type { background: var(--type, #8a8a78); color: #fff; font-weight: 700; text-transform: uppercase; text-shadow: 0 1px 1px #0008; border-radius: 4px; padding: 0 7px; }
 [data-type="normal"] { --type: #8c8a73; } [data-type="fire"] { --type: #d9622b; } [data-type="water"] { --type: #4478d6; }
